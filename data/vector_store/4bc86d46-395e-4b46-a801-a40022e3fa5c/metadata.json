@@ -1,0 +1,1272 @@
+[
+  {
+    "chunk_id": "650cd844-1a4d-47bb-b69b-4f2c3969b729",
+    "file_path": "app.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": "main",
+    "start_line": 30,
+    "end_line": 34,
+    "code_snippet": "// File: app.js\n// Function: main\nasync function main(){\n        await mongoose.connect(dbUrl, {\n        tls: true,\n    });\n}"
+  },
+  {
+    "chunk_id": "ad91a049-d08c-452f-907d-0261367a1d73",
+    "file_path": "app.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 29,
+    "code_snippet": "// File: app.js\nif(process.env.NODE_ENV!=\"production\"){\n    require('dotenv').config();\n}\n\nconst express=require(\"express\");\nconst app=express();\nconst mongoose=require(\"mongoose\");\nconst path=require(\"path\");\nconst methodOverride=require(\"method-override\");\nconst ejsMate=require(\"ejs-mate\");\nconst ExpressError=require(\"./utils/ExpressError.js\");\nconst {listingSchema,reviewSchema}=require(\"./schema.js\");\nconst session=require(\"express-session\");\nconst MongoStore=require(\"connect-mongo\");\nconst flash=require(\"connect-flash\");\nconst passport=require(\"passport\");\nconst localStrategy=require(\"passport-local\");\nconst User=require(\"./models/user.js\");\n\nconst listingRouter=require(\"./routes/listing.js\");\nconst reviewRouter=require(\"./routes/review.js\");\nconst userRouter=require(\"./routes/user.js\");\n\nconst dbUrl=process.env.ATLASDB_URL;\n\nmain().then(()=>{\n    console.log(\"Connected\");\n}).catch((err)=>console.log(err));\n"
+  },
+  {
+    "chunk_id": "de20b7ed-a473-454d-9816-5a785660f628",
+    "file_path": "app.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 35,
+    "end_line": 99,
+    "code_snippet": "// File: app.js\n\napp.set(\"view engine\",\"ejs\");\napp.set(\"views\",path.join(__dirname,\"views\"));\napp.use(express.urlencoded({extended:true}));\napp.use(methodOverride(\"_method\"));\napp.engine(\"ejs\",ejsMate);\napp.use(express.static(path.join(__dirname,\"/public\")));\n\nconst store=MongoStore.create({\n    mongoUrl:dbUrl,\n    crypto:{\n        secret:process.env.SECRET,\n    },\n    touchAfter:24*3600,\n});\n\nstore.on(\"error\",()=>{\n    console.log(\"Error in mongo session store\",err);\n});\n\nconst sessionOptions={\n    store,\n    secret:process.env.SECRET,\n    resave:false,\n    saveUninitialized:true,\n    cookie:{\n        expires:Date.now()+7*24*60*60*100,\n        maxAge:7*24*60*60*100,\n        httpOnly:true,\n    },\n};\n\n\napp.use(session(sessionOptions));\napp.use(flash());\n\napp.use(passport.initialize());\napp.use(passport.session());\n\napp.use((req,res,next)=>{\n    res.locals.success=req.flash(\"success\");\n    res.locals.error=req.flash(\"error\");\n    res.locals.currUser=req.user;\n    next();\n})\n\n\npassport.use(new localStrategy(User.authenticate()));\n\npassport.serializeUser(User.serializeUser());\npassport.deserializeUser(User.deserializeUser());\n\napp.use(\"/listings\",listingRouter);\napp.use(\"/listings/:id/reviews\",reviewRouter);\napp.use(\"/\",userRouter);\n\napp.all(\"*\",(req,res,next)=>{\n    next(new ExpressError(404,\"Page Not Found!\"));\n})\n\napp.use((err,req,res,next)=>{\n    let {statusCode=500,message=\"Something Went wrong\"}=err;\n    res.status(statusCode).render(\"listings/error.ejs\",{message});\n});\n"
+  },
+  {
+    "chunk_id": "56826637-4c54-4b20-9075-79181f8dc915",
+    "file_path": "app.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 100,
+    "end_line": 102,
+    "code_snippet": "// File: app.js\napp.listen(8080,()=>{\n    console.log(\"Listening to port\");\n})"
+  },
+  {
+    "chunk_id": "f11a52e8-b87b-4547-9490-f862412aa3fb",
+    "file_path": "cloudConfig.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 21,
+    "code_snippet": "// File: cloudConfig.js\nconst cloudinary = require('cloudinary').v2;\nconst { CloudinaryStorage } = require('multer-storage-cloudinary');\n\ncloudinary.config({\n    cloud_name:process.env.CLOUD_NAME,\n    api_key:process.env.CLOUD_API_KEY,\n    api_secret:process.env.CLOUD_API_SECRET\n})\n\nconst storage = new CloudinaryStorage({\n    cloudinary: cloudinary,\n    params: {\n      folder: 'StayEase_DEV',\n      allowedFormats:['jpg','png','jpeg'], \n    },\n  });\n\nmodule.exports={\n    cloudinary,\n    storage,\n}"
+  },
+  {
+    "chunk_id": "508ddf34-e001-4ef9-8760-a1caafa9db39",
+    "file_path": "middleware.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 47,
+    "code_snippet": "// File: middleware.js\nconst Listing=require(\"./models/listing.js\");\nconst Review=require(\"./models/review.js\");\nconst {listingSchema}=require(\"./schema.js\");\nconst {reviewSchema}=require(\"./schema.js\");\n\nmodule.exports.isLoggedIn=(req,res,next)=>{\n    if(!req.isAuthenticated()){\n        req.session.redirectUrl=req.originalUrl;\n        req.flash(\"error\",\"You must be logged in to create new Listing\");\n        return res.redirect(\"/login\");\n    }\n    next();\n}\n\nmodule.exports.saveRedirectUrl=(req,res,next)=>{\n    if(req.session.redirectUrl){\n        res.locals.redirectUrl=req.session.redirectUrl;\n    };\n    next();\n}\n\nmodule.exports.isOwner=async (req,res,next)=>{\n    let {id}=req.params;\n    let listing=await Listing.findById(id);\n    if(!listing.owner.equals(res.locals.currUser._id)){\n        req.flash(\"error\",\"You are not the owner of this Listing\");\n        return res.redirect(`/listings/${id}`);\n    }\n    next();\n}\n\nmodule.exports.isReviewAuthor=async (req,res,next)=>{\n    let {id,reviewId}=req.params;\n    let review=await Review.findById(reviewId);\n    if(!review.author.equals(res.locals.currUser._id)){\n        req.flash(\"error\",\"You are not the author of this review\");\n        return res.redirect(`/listings/${id}`);\n    }\n    next();\n}\n\nmodule.exports.validateListing=(req,res,next)=>{\n    let {error}=listingSchema.validate(req.body);\n    if(error){\n        let errMsg=error.details.map((el)=>el.message).join(\",\");\n        throw new ExpressError(404,errMsg);\n    }else{"
+  },
+  {
+    "chunk_id": "8af9dc50-9d30-4137-90f6-0f6619acd738",
+    "file_path": "middleware.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 48,
+    "end_line": 60,
+    "code_snippet": "// File: middleware.js\n        next();\n    }\n}\n\nmodule.exports.validateReview=(req,res,next)=>{\n    let {error}=reviewSchema.validate(req.body);\n    if(error){\n        let errMsg=error.details.map((el)=>el.message).join(\",\");\n        throw new ExpressError(404,errMsg);\n    }else{\n        next();\n    }\n}"
+  },
+  {
+    "chunk_id": "afa167d7-5a54-4b0c-9b10-13f2b7113597",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 44,
+    "code_snippet": "# File: package-lock.json\n{\n  \"name\": \"stayease\",\n  \"version\": \"1.0.0\",\n  \"lockfileVersion\": 3,\n  \"requires\": true,\n  \"packages\": {\n    \"\": {\n      \"name\": \"stayease\",\n      \"version\": \"1.0.0\",\n      \"license\": \"ISC\",\n      \"dependencies\": {\n        \"axios\": \"^1.8.4\",\n        \"cloudinary\": \"^1.21.0\",\n        \"connect-flash\": \"^0.1.1\",\n        \"connect-mongo\": \"^5.1.0\",\n        \"dotenv\": \"^16.5.0\",\n        \"ejs\": \"^3.1.10\",\n        \"ejs-mate\": \"^4.0.0\",\n        \"express\": \"^4.21.2\",\n        \"express-session\": \"^1.18.1\",\n        \"joi\": \"^17.13.3\",\n        \"method-override\": \"^3.0.0\",\n        \"mongoose\": \"^8.13.0\",\n        \"multer\": \"^1.4.5-lts.2\",\n        \"multer-storage-cloudinary\": \"^4.0.0\",\n        \"node-geocoder\": \"^4.4.1\",\n        \"nodemon\": \"^3.1.9\",\n        \"passport\": \"^0.7.0\",\n        \"passport-local\": \"^1.0.0\",\n        \"passport-local-mongoose\": \"^8.0.0\"\n      }\n    },\n    \"node_modules/@hapi/hoek\": {\n      \"version\": \"9.3.0\",\n      \"resolved\": \"https://registry.npmjs.org/@hapi/hoek/-/hoek-9.3.0.tgz\",\n      \"integrity\": \"sha512-/c6rf4UJlmHlC9b5BaNvzAcFv7HZ2QHaV0D4/HNlBdvFnvQq8RI4kYdhyPCl7Xj+oWvTWQ8ujhqS53LIgAe6KQ==\",\n      \"license\": \"BSD-3-Clause\"\n    },\n    \"node_modules/@hapi/topo\": {\n      \"version\": \"5.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/@hapi/topo/-/topo-5.1.0.tgz\",\n      \"integrity\": \"sha512-foQZKJig7Ob0BMAYBfcJk8d77QtOe7Wo4ox7ff1lQYoNNAb6jwcY1ncdoy2e9wQZzvNy7ODZCYJkK8kzmcAnAg==\",\n      \"license\": \"BSD-3-Clause\",\n      \"dependencies\": {"
+  },
+  {
+    "chunk_id": "0634f25c-4469-48e8-904d-08ed6320aca7",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 45,
+    "end_line": 78,
+    "code_snippet": "# File: package-lock.json\n        \"@hapi/hoek\": \"^9.0.0\"\n      }\n    },\n    \"node_modules/@mongodb-js/saslprep\": {\n      \"version\": \"1.2.0\",\n      \"resolved\": \"https://registry.npmjs.org/@mongodb-js/saslprep/-/saslprep-1.2.0.tgz\",\n      \"integrity\": \"sha512-+ywrb0AqkfaYuhHs6LxKWgqbh3I72EpEgESCw37o+9qPx9WTCkgDm2B+eMrwehGtHBWHFU4GXvnSCNiFhhausg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"sparse-bitfield\": \"^3.0.3\"\n      }\n    },\n    \"node_modules/@sideway/address\": {\n      \"version\": \"4.1.5\",\n      \"resolved\": \"https://registry.npmjs.org/@sideway/address/-/address-4.1.5.tgz\",\n      \"integrity\": \"sha512-IqO/DUQHUkPeixNQ8n0JA6102hT9CmaljNTPmQ1u8MEhBo/R4Q8eKLN/vGZxuebwOroDB4cbpjheD4+/sKFK4Q==\",\n      \"license\": \"BSD-3-Clause\",\n      \"dependencies\": {\n        \"@hapi/hoek\": \"^9.0.0\"\n      }\n    },\n    \"node_modules/@sideway/formula\": {\n      \"version\": \"3.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/@sideway/formula/-/formula-3.0.1.tgz\",\n      \"integrity\": \"sha512-/poHZJJVjx3L+zVD6g9KgHfYnb443oi7wLu/XKojDviHy6HOEOA6z1Trk5aR1dGcmPenJEgb2sK2I80LeS3MIg==\",\n      \"license\": \"BSD-3-Clause\"\n    },\n    \"node_modules/@sideway/pinpoint\": {\n      \"version\": \"2.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/@sideway/pinpoint/-/pinpoint-2.0.0.tgz\",\n      \"integrity\": \"sha512-RNiOoTPkptFtSVzQevY/yWtZwf/RxyVnPy/OcA9HBM3MlGDnBEYL5B41H0MTn0Uec8Hi+2qUtTfG2WWZBmMejQ==\",\n      \"license\": \"BSD-3-Clause\"\n    },\n    \"node_modules/@types/webidl-conversions\": {"
+  },
+  {
+    "chunk_id": "d082a464-86dd-464b-9f76-c5ba0f0513c5",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 79,
+    "end_line": 114,
+    "code_snippet": "# File: package-lock.json\n      \"version\": \"7.0.3\",\n      \"resolved\": \"https://registry.npmjs.org/@types/webidl-conversions/-/webidl-conversions-7.0.3.tgz\",\n      \"integrity\": \"sha512-CiJJvcRtIgzadHCYXw7dqEnMNRjhGZlYK05Mj9OyktqV8uVT8fD2BFOB7S1uwBE3Kj2Z+4UyPmFw/Ixgw/LAlA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/@types/whatwg-url\": {\n      \"version\": \"11.0.5\",\n      \"resolved\": \"https://registry.npmjs.org/@types/whatwg-url/-/whatwg-url-11.0.5.tgz\",\n      \"integrity\": \"sha512-coYR071JRaHa+xoEvvYqvnIHaVqaYrLPbsufM9BF63HkwI5Lgmy2QR8Q5K/lYDYo5AK82wOvSOS0UsLTpTG7uQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"@types/webidl-conversions\": \"*\"\n      }\n    },\n    \"node_modules/accepts\": {\n      \"version\": \"1.3.8\",\n      \"resolved\": \"https://registry.npmjs.org/accepts/-/accepts-1.3.8.tgz\",\n      \"integrity\": \"sha512-PYAthTa2m2VKxuvSD3DPC/Gy+U+sOA1LAuT8mkmRuvw+NACSaeXEQ+NHcVF7rONl6qcaxV3Uuemwawk+7+SJLw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"mime-types\": \"~2.1.34\",\n        \"negotiator\": \"0.6.3\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/ansi-styles\": {\n      \"version\": \"4.3.0\",\n      \"resolved\": \"https://registry.npmjs.org/ansi-styles/-/ansi-styles-4.3.0.tgz\",\n      \"integrity\": \"sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"color-convert\": \"^2.0.1\"\n      },\n      \"engines\": {"
+  },
+  {
+    "chunk_id": "d7f31372-12cd-45e5-a14e-4eea42c25188",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 115,
+    "end_line": 151,
+    "code_snippet": "# File: package-lock.json\n        \"node\": \">=8\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/chalk/ansi-styles?sponsor=1\"\n      }\n    },\n    \"node_modules/anymatch\": {\n      \"version\": \"3.1.3\",\n      \"resolved\": \"https://registry.npmjs.org/anymatch/-/anymatch-3.1.3.tgz\",\n      \"integrity\": \"sha512-KMReFUr0B4t+D+OBkjR3KYqvocp2XaSzO55UcB6mgQMd3KbcE+mWTyvVV7D/zsdEbNnV6acZUutkiHQXvTr1Rw==\",\n      \"license\": \"ISC\",\n      \"dependencies\": {\n        \"normalize-path\": \"^3.0.0\",\n        \"picomatch\": \"^2.0.4\"\n      },\n      \"engines\": {\n        \"node\": \">= 8\"\n      }\n    },\n    \"node_modules/append-field\": {\n      \"version\": \"1.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/append-field/-/append-field-1.0.0.tgz\",\n      \"integrity\": \"sha512-klpgFSWLW1ZEs8svjfb7g4qWY0YS5imI82dTg+QahUvJ8YqAY0P10Uk8tTyh9ZGuYEZEMaeJYCF5BFuX552hsw==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/array-flatten\": {\n      \"version\": \"1.1.1\",\n      \"resolved\": \"https://registry.npmjs.org/array-flatten/-/array-flatten-1.1.1.tgz\",\n      \"integrity\": \"sha512-PCVAQswWemu6UdxsDFFX/+gVeYqKAod3D3UVm91jHwynguOwAvYPhx8nNlM++NqRcK6CxxpUafjmhIdKiHibqg==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/asn1.js\": {\n      \"version\": \"5.4.1\",\n      \"resolved\": \"https://registry.npmjs.org/asn1.js/-/asn1.js-5.4.1.tgz\",\n      \"integrity\": \"sha512-+I//4cYPccV8LdmBLiX8CYvf9Sp3vQsrqu2QNXRcrbiWvcx/UdlFiqUJJzxRQxgsZmvhXhn4cSKeSmoFjVdupA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {"
+  },
+  {
+    "chunk_id": "8ab12534-85b3-47b5-b014-6be296118c4c",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 152,
+    "end_line": 187,
+    "code_snippet": "# File: package-lock.json\n        \"bn.js\": \"^4.0.0\",\n        \"inherits\": \"^2.0.1\",\n        \"minimalistic-assert\": \"^1.0.0\",\n        \"safer-buffer\": \"^2.1.0\"\n      }\n    },\n    \"node_modules/async\": {\n      \"version\": \"3.2.6\",\n      \"resolved\": \"https://registry.npmjs.org/async/-/async-3.2.6.tgz\",\n      \"integrity\": \"sha512-htCUDlxyyCLMgaM3xXg0C0LW2xqfuQ6p05pCEIsXuyQ+a1koYKTuBMzRNwmybfLgvJDMd0r1LTn4+E0Ti6C2AA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/asynckit\": {\n      \"version\": \"0.4.0\",\n      \"resolved\": \"https://registry.npmjs.org/asynckit/-/asynckit-0.4.0.tgz\",\n      \"integrity\": \"sha512-Oei9OH4tRh0YqU3GxhX79dM/mwVgvbZJaSNaRk+bshkj0S5cfHcgYakreBjrHwatXKbz+IoIdYLxrKim2MjW0Q==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/axios\": {\n      \"version\": \"1.8.4\",\n      \"resolved\": \"https://registry.npmjs.org/axios/-/axios-1.8.4.tgz\",\n      \"integrity\": \"sha512-eBSYY4Y68NNlHbHBMdeDmKNtDgXWhQsJcGqzO3iLUM0GraQFSS9cVgPX5I9b3lbdFKyYoAEGAZF1DwhTaljNAw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"follow-redirects\": \"^1.15.6\",\n        \"form-data\": \"^4.0.0\",\n        \"proxy-from-env\": \"^1.1.0\"\n      }\n    },\n    \"node_modules/balanced-match\": {\n      \"version\": \"1.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/balanced-match/-/balanced-match-1.0.2.tgz\",\n      \"integrity\": \"sha512-3oSeUO0TMV67hN1AmbXsK4yaqU7tjiHlbxRDZOpH0KW9+CeX4bRAaX0Anxt0tx2MrpRpWwQaPwIlISEJhYU5Pw==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/binary-extensions\": {"
+  },
+  {
+    "chunk_id": "e7866a12-2071-4919-afef-53d90cb082b6",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 188,
+    "end_line": 222,
+    "code_snippet": "# File: package-lock.json\n      \"version\": \"2.3.0\",\n      \"resolved\": \"https://registry.npmjs.org/binary-extensions/-/binary-extensions-2.3.0.tgz\",\n      \"integrity\": \"sha512-Ceh+7ox5qe7LJuLHoY0feh3pHuUDHAcRUeyL2VYghZwfpkNIy/+8Ocg0a3UuSoYzavmylwuLWQOf3hl0jjMMIw==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=8\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/sindresorhus\"\n      }\n    },\n    \"node_modules/bluebird\": {\n      \"version\": \"3.7.2\",\n      \"resolved\": \"https://registry.npmjs.org/bluebird/-/bluebird-3.7.2.tgz\",\n      \"integrity\": \"sha512-XpNj6GDQzdfW+r2Wnn7xiSAd7TM3jzkxGXBGTtWKuSXv1xUV+azxAm8jdWZN06QTQk+2N2XB9jRDkvbmQmcRtg==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/bn.js\": {\n      \"version\": \"4.12.1\",\n      \"resolved\": \"https://registry.npmjs.org/bn.js/-/bn.js-4.12.1.tgz\",\n      \"integrity\": \"sha512-k8TVBiPkPJT9uHLdOKfFpqcfprwBFOAAXXozRubr7R7PfIuKvQlzcI4M0pALeqXN09vdaMbUdUj+pass+uULAg==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/body-parser\": {\n      \"version\": \"1.20.3\",\n      \"resolved\": \"https://registry.npmjs.org/body-parser/-/body-parser-1.20.3.tgz\",\n      \"integrity\": \"sha512-7rAxByjUMqQ3/bHJy7D6OGXvx/MMc4IqBn/X0fcM1QUcAItpZrBEYhWGem+tzXH90c+G01ypMcYJBO9Y30203g==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"bytes\": \"3.1.2\",\n        \"content-type\": \"~1.0.5\",\n        \"debug\": \"2.6.9\",\n        \"depd\": \"2.0.0\",\n        \"destroy\": \"1.2.0\",\n        \"http-errors\": \"2.0.0\","
+  },
+  {
+    "chunk_id": "35e85a0c-c34b-469c-9a78-88186a8f7fd0",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 223,
+    "end_line": 267,
+    "code_snippet": "# File: package-lock.json\n        \"iconv-lite\": \"0.4.24\",\n        \"on-finished\": \"2.4.1\",\n        \"qs\": \"6.13.0\",\n        \"raw-body\": \"2.5.2\",\n        \"type-is\": \"~1.6.18\",\n        \"unpipe\": \"1.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.8\",\n        \"npm\": \"1.2.8000 || >= 1.4.16\"\n      }\n    },\n    \"node_modules/brace-expansion\": {\n      \"version\": \"1.1.11\",\n      \"resolved\": \"https://registry.npmjs.org/brace-expansion/-/brace-expansion-1.1.11.tgz\",\n      \"integrity\": \"sha512-iCuPHDFgrHX7H2vEI/5xpz07zSHB00TpugqhmYtVmMO6518mCuRMoOYFldEBl0g187ufozdaHgWKcYFb61qGiA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"balanced-match\": \"^1.0.0\",\n        \"concat-map\": \"0.0.1\"\n      }\n    },\n    \"node_modules/braces\": {\n      \"version\": \"3.0.3\",\n      \"resolved\": \"https://registry.npmjs.org/braces/-/braces-3.0.3.tgz\",\n      \"integrity\": \"sha512-yQbXgO/OSZVD2IsiLlro+7Hf6Q18EJrKSEsdoMzKePKXct3gvD8oLcOQdIzGupr5Fj+EDe8gO/lxc1BzfMpxvA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"fill-range\": \"^7.1.1\"\n      },\n      \"engines\": {\n        \"node\": \">=8\"\n      }\n    },\n    \"node_modules/bson\": {\n      \"version\": \"6.10.3\",\n      \"resolved\": \"https://registry.npmjs.org/bson/-/bson-6.10.3.tgz\",\n      \"integrity\": \"sha512-MTxGsqgYTwfshYWTRdmZRC+M7FnG1b4y7RO7p2k3X24Wq0yv1m77Wsj0BzlPzd/IowgESfsruQCUToa7vbOpPQ==\",\n      \"license\": \"Apache-2.0\",\n      \"engines\": {\n        \"node\": \">=16.20.1\"\n      }\n    },\n    \"node_modules/buffer-from\": {\n      \"version\": \"1.1.2\","
+  },
+  {
+    "chunk_id": "3b71adbf-5726-42dd-aa1e-d763a61b7d1c",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 268,
+    "end_line": 306,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/buffer-from/-/buffer-from-1.1.2.tgz\",\n      \"integrity\": \"sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/busboy\": {\n      \"version\": \"1.6.0\",\n      \"resolved\": \"https://registry.npmjs.org/busboy/-/busboy-1.6.0.tgz\",\n      \"integrity\": \"sha512-8SFQbg/0hQ9xy3UNTB0YEnsNBbWfhf7RtnzpL7TkBiTBRfrQ9Fxcnz7VJsleJpyp6rVLvXiuORqjlHi5q+PYuA==\",\n      \"dependencies\": {\n        \"streamsearch\": \"^1.1.0\"\n      },\n      \"engines\": {\n        \"node\": \">=10.16.0\"\n      }\n    },\n    \"node_modules/bytes\": {\n      \"version\": \"3.1.2\",\n      \"resolved\": \"https://registry.npmjs.org/bytes/-/bytes-3.1.2.tgz\",\n      \"integrity\": \"sha512-/Nf7TyzTx6S3yRJObOAV7956r8cr2+Oj8AC5dt8wSP3BQAoeX58NoHyCU8P8zGkNXStjTSi6fzO6F0pBdcYbEg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/call-bind-apply-helpers\": {\n      \"version\": \"1.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/call-bind-apply-helpers/-/call-bind-apply-helpers-1.0.2.tgz\",\n      \"integrity\": \"sha512-Sp1ablJ0ivDkSzjcaJdxEunN5/XvksFJ2sMBFfq6x0ryhQV/2b/KwFe21cMpmHtPOSij8K99/wSfoEuTObmuMQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"es-errors\": \"^1.3.0\",\n        \"function-bind\": \"^1.1.2\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      }\n    },\n    \"node_modules/call-bound\": {\n      \"version\": \"1.0.4\","
+  },
+  {
+    "chunk_id": "934c6934-a418-47aa-a474-f49539063de8",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 307,
+    "end_line": 347,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/call-bound/-/call-bound-1.0.4.tgz\",\n      \"integrity\": \"sha512-+ys997U96po4Kx/ABpBCqhA9EuxJaQWDQg7295H4hBphv3IZg0boBKuwYpt4YXp6MZ5AmZQnU/tyMTlRpaSejg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"call-bind-apply-helpers\": \"^1.0.2\",\n        \"get-intrinsic\": \"^1.3.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/chalk\": {\n      \"version\": \"4.1.2\",\n      \"resolved\": \"https://registry.npmjs.org/chalk/-/chalk-4.1.2.tgz\",\n      \"integrity\": \"sha512-oKnbhFyRIXpUuez8iBMmyEa4nbj4IOQyuhc/wy9kY7/WVPcwIO9VA668Pu8RkO7+0G76SLROeyw9CpQ061i4mA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"ansi-styles\": \"^4.1.0\",\n        \"supports-color\": \"^7.1.0\"\n      },\n      \"engines\": {\n        \"node\": \">=10\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/chalk/chalk?sponsor=1\"\n      }\n    },\n    \"node_modules/chokidar\": {\n      \"version\": \"3.6.0\",\n      \"resolved\": \"https://registry.npmjs.org/chokidar/-/chokidar-3.6.0.tgz\",\n      \"integrity\": \"sha512-7VT13fmjotKpGipCW9JEQAusEPE+Ei8nl6/g4FBAmIm0GOOLMua9NDDo/DWp0ZAxCr3cPq5ZpBqmPAQgDda2Pw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"anymatch\": \"~3.1.2\",\n        \"braces\": \"~3.0.2\",\n        \"glob-parent\": \"~5.1.2\",\n        \"is-binary-path\": \"~2.1.0\",\n        \"is-glob\": \"~4.0.1\","
+  },
+  {
+    "chunk_id": "72d6abd0-8339-44c3-bfe1-8a5c79447234",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 348,
+    "end_line": 392,
+    "code_snippet": "# File: package-lock.json\n        \"normalize-path\": \"~3.0.0\",\n        \"readdirp\": \"~3.6.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 8.10.0\"\n      },\n      \"funding\": {\n        \"url\": \"https://paulmillr.com/funding/\"\n      },\n      \"optionalDependencies\": {\n        \"fsevents\": \"~2.3.2\"\n      }\n    },\n    \"node_modules/cloudinary\": {\n      \"version\": \"1.21.0\",\n      \"resolved\": \"https://registry.npmjs.org/cloudinary/-/cloudinary-1.21.0.tgz\",\n      \"integrity\": \"sha512-am8wpHbHl8bcpy9oGSlWrpWLNQ9szkW/jmhcJdEpMjaL23BYt05V1frWyrXDlo8Jt7aCo5NE6EO0CM9Zaynd5g==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"lodash\": \"^4.17.11\",\n        \"q\": \"^1.5.1\"\n      },\n      \"engines\": {\n        \"node\": \">=0.6\"\n      }\n    },\n    \"node_modules/color-convert\": {\n      \"version\": \"2.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/color-convert/-/color-convert-2.0.1.tgz\",\n      \"integrity\": \"sha512-RRECPsj7iu/xb5oKYcsFHSppFNnsj/52OVTRKb4zP5onXwVF3zVmmToNcOfGC+CRDpfK/U584fMg38ZHCaElKQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"color-name\": \"~1.1.4\"\n      },\n      \"engines\": {\n        \"node\": \">=7.0.0\"\n      }\n    },\n    \"node_modules/color-name\": {\n      \"version\": \"1.1.4\",\n      \"resolved\": \"https://registry.npmjs.org/color-name/-/color-name-1.1.4.tgz\",\n      \"integrity\": \"sha512-dOy+3AuW3a2wNbZHIuMZpTcgjGuLU/uBL/ubcZF9OXbDo8ff4O8yVp5Bf0efS8uEoYo5q4Fx7dY9OgQGXgAsQA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/combined-stream\": {"
+  },
+  {
+    "chunk_id": "2299305c-39af-4b9e-a5a5-f8231372e68d",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 393,
+    "end_line": 428,
+    "code_snippet": "# File: package-lock.json\n      \"version\": \"1.0.8\",\n      \"resolved\": \"https://registry.npmjs.org/combined-stream/-/combined-stream-1.0.8.tgz\",\n      \"integrity\": \"sha512-FQN4MRfuJeHf7cBbBMJFXhKSDq+2kAArBlmRBvcvFE5BB1HZKXtSFASDhdlz9zOYwxh8lDdnvmMOe/+5cdoEdg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"delayed-stream\": \"~1.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/concat-map\": {\n      \"version\": \"0.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/concat-map/-/concat-map-0.0.1.tgz\",\n      \"integrity\": \"sha512-/Srv4dswyQNBfohGpz9o6Yb3Gz3SrUDqBH5rTuhGR7ahtlbYKnVxw2bCFMRljaA7EXHaXZ8wsHdodFvbkhKmqg==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/concat-stream\": {\n      \"version\": \"1.6.2\",\n      \"resolved\": \"https://registry.npmjs.org/concat-stream/-/concat-stream-1.6.2.tgz\",\n      \"integrity\": \"sha512-27HBghJxjiZtIk3Ycvn/4kbJk/1uZuJFfuPEns6LaEvpvG1f0hTea8lilrouyo9mVc2GWdcEZ8OLoGmSADlrCw==\",\n      \"engines\": [\n        \"node >= 0.8\"\n      ],\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"buffer-from\": \"^1.0.0\",\n        \"inherits\": \"^2.0.3\",\n        \"readable-stream\": \"^2.2.2\",\n        \"typedarray\": \"^0.0.6\"\n      }\n    },\n    \"node_modules/connect-flash\": {\n      \"version\": \"0.1.1\",\n      \"resolved\": \"https://registry.npmjs.org/connect-flash/-/connect-flash-0.1.1.tgz\",\n      \"integrity\": \"sha512-2rcfELQt/ZMP+SM/pG8PyhJRaLKp+6Hk2IUBNkEit09X+vwn3QsAL3ZbYtxUn7NVPzbMTSLRDhqe0B/eh30RYA==\","
+  },
+  {
+    "chunk_id": "b01c54ef-0b76-4b0e-a07d-593b074bdffa",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 429,
+    "end_line": 473,
+    "code_snippet": "# File: package-lock.json\n      \"engines\": {\n        \"node\": \">= 0.4.0\"\n      }\n    },\n    \"node_modules/connect-mongo\": {\n      \"version\": \"5.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/connect-mongo/-/connect-mongo-5.1.0.tgz\",\n      \"integrity\": \"sha512-xT0vxQLqyqoUTxPLzlP9a/u+vir0zNkhiy9uAdHjSCcUUf7TS5b55Icw8lVyYFxfemP3Mf9gdwUOgeF3cxCAhw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"debug\": \"^4.3.1\",\n        \"kruptein\": \"^3.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">=12.9.0\"\n      },\n      \"peerDependencies\": {\n        \"express-session\": \"^1.17.1\",\n        \"mongodb\": \">= 5.1.0 < 7\"\n      }\n    },\n    \"node_modules/connect-mongo/node_modules/debug\": {\n      \"version\": \"4.4.0\",\n      \"resolved\": \"https://registry.npmjs.org/debug/-/debug-4.4.0.tgz\",\n      \"integrity\": \"sha512-6WTZ/IxCY/T6BALoZHaE4ctp9xm+Z5kY/pzYaCHRFeyVhojxlrm+46y68HA6hr0TcwEssoxNiDEUJQjfPZ/RYA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"ms\": \"^2.1.3\"\n      },\n      \"engines\": {\n        \"node\": \">=6.0\"\n      },\n      \"peerDependenciesMeta\": {\n        \"supports-color\": {\n          \"optional\": true\n        }\n      }\n    },\n    \"node_modules/connect-mongo/node_modules/ms\": {\n      \"version\": \"2.1.3\",\n      \"resolved\": \"https://registry.npmjs.org/ms/-/ms-2.1.3.tgz\",\n      \"integrity\": \"sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/content-disposition\": {"
+  },
+  {
+    "chunk_id": "6b578acd-deab-4720-8a07-2aad10866faf",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 474,
+    "end_line": 510,
+    "code_snippet": "# File: package-lock.json\n      \"version\": \"0.5.4\",\n      \"resolved\": \"https://registry.npmjs.org/content-disposition/-/content-disposition-0.5.4.tgz\",\n      \"integrity\": \"sha512-FveZTNuGw04cxlAiWbzi6zTAL/lhehaWbTtgluJh4/E95DqMwTmha3KZN1aAWA8cFIhHzMZUvLevkw5Rqk+tSQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"safe-buffer\": \"5.2.1\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/content-type\": {\n      \"version\": \"1.0.5\",\n      \"resolved\": \"https://registry.npmjs.org/content-type/-/content-type-1.0.5.tgz\",\n      \"integrity\": \"sha512-nTjqfcBFEipKdXCv4YDQWCfmcLZKm81ldF0pAopTvyrFGVbcR6P/VAAd5G7N+0tTr8QqiU0tFadD6FK4NtJwOA==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/cookie\": {\n      \"version\": \"0.7.1\",\n      \"resolved\": \"https://registry.npmjs.org/cookie/-/cookie-0.7.1.tgz\",\n      \"integrity\": \"sha512-6DnInpx7SJ2AK3+CTUE/ZM0vWTUboZCegxhC2xiIydHR9jNuTAASBrfEpHhiGOZw/nX51bHt6YQl8jsGo4y/0w==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/cookie-signature\": {\n      \"version\": \"1.0.6\",\n      \"resolved\": \"https://registry.npmjs.org/cookie-signature/-/cookie-signature-1.0.6.tgz\",\n      \"integrity\": \"sha512-QADzlaHc8icV8I7vbaJXJwod9HWYp8uCqf1xa4OfNu1T7JVxQIrUgOWtHdNDtPiywmFbiS12VjotIXLrKM3orQ==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/core-util-is\": {\n      \"version\": \"1.0.3\","
+  },
+  {
+    "chunk_id": "a9906cb4-d6b3-468f-a62c-21c88278a968",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 511,
+    "end_line": 544,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/core-util-is/-/core-util-is-1.0.3.tgz\",\n      \"integrity\": \"sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/debug\": {\n      \"version\": \"2.6.9\",\n      \"resolved\": \"https://registry.npmjs.org/debug/-/debug-2.6.9.tgz\",\n      \"integrity\": \"sha512-bC7ElrdJaJnPbAP+1EotYvqZsb3ecl5wi6Bfi6BJTUcNowp6cvspg0jXznRTKDjm/E7AdgFBVeAPVMNcKGsHMA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"ms\": \"2.0.0\"\n      }\n    },\n    \"node_modules/delayed-stream\": {\n      \"version\": \"1.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/delayed-stream/-/delayed-stream-1.0.0.tgz\",\n      \"integrity\": \"sha512-ZySD7Nf91aLB0RxL4KGrKHBXl7Eds1DAmEdcoVawXnLD7SDhpNgtuII2aAkg7a7QS41jxPSZ17p4VdGnMHk3MQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=0.4.0\"\n      }\n    },\n    \"node_modules/depd\": {\n      \"version\": \"2.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/depd/-/depd-2.0.0.tgz\",\n      \"integrity\": \"sha512-g7nH6P6dyDioJogAAGprGpCtVImJhpPk/roCzdb3fIh61/s/nPsfR6onyMwkCAR/OlC3yBC0lESvUoQEAssIrw==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/destroy\": {\n      \"version\": \"1.2.0\",\n      \"resolved\": \"https://registry.npmjs.org/destroy/-/destroy-1.2.0.tgz\","
+  },
+  {
+    "chunk_id": "89108851-d8c8-4f91-a099-e5681b5d2f33",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 545,
+    "end_line": 585,
+    "code_snippet": "# File: package-lock.json\n      \"integrity\": \"sha512-2sJGJTaXIIaR1w4iJSNoN0hnMY7Gpc/n8D4qSCJw8QqFWXf7cuAgnEHxBpweaVcPevC2l3KpjYCx3NypQQgaJg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\",\n        \"npm\": \"1.2.8000 || >= 1.4.16\"\n      }\n    },\n    \"node_modules/dotenv\": {\n      \"version\": \"16.5.0\",\n      \"resolved\": \"https://registry.npmjs.org/dotenv/-/dotenv-16.5.0.tgz\",\n      \"integrity\": \"sha512-m/C+AwOAr9/W1UOIZUo232ejMNnJAJtYQjUbHoNTBNTJSvqzzDh7vnrei3o3r3m9blf6ZoDkvcw0VmozNRFJxg==\",\n      \"license\": \"BSD-2-Clause\",\n      \"engines\": {\n        \"node\": \">=12\"\n      },\n      \"funding\": {\n        \"url\": \"https://dotenvx.com\"\n      }\n    },\n    \"node_modules/dunder-proto\": {\n      \"version\": \"1.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/dunder-proto/-/dunder-proto-1.0.1.tgz\",\n      \"integrity\": \"sha512-KIN/nDJBQRcXw0MLVhZE9iQHmG68qAVIBg9CqmUYjmQIhgij9U5MFvrqkUL5FbtyyzZuOeOt0zdeRe4UY7ct+A==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"call-bind-apply-helpers\": \"^1.0.1\",\n        \"es-errors\": \"^1.3.0\",\n        \"gopd\": \"^1.2.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      }\n    },\n    \"node_modules/ee-first\": {\n      \"version\": \"1.1.1\",\n      \"resolved\": \"https://registry.npmjs.org/ee-first/-/ee-first-1.1.1.tgz\",\n      \"integrity\": \"sha512-WMwm9LhRUo+WUaRN+vRuETqG89IgZphVSNkdFgeb6sS/E4OrDIN7t48CAewSHXc6C8lefD8KKfr5vY61brQlow==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/ejs\": {\n      \"version\": \"3.1.10\","
+  },
+  {
+    "chunk_id": "a740b590-0915-4ca4-862f-7042b11edbd6",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 586,
+    "end_line": 625,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/ejs/-/ejs-3.1.10.tgz\",\n      \"integrity\": \"sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA==\",\n      \"license\": \"Apache-2.0\",\n      \"dependencies\": {\n        \"jake\": \"^10.8.5\"\n      },\n      \"bin\": {\n        \"ejs\": \"bin/cli.js\"\n      },\n      \"engines\": {\n        \"node\": \">=0.10.0\"\n      }\n    },\n    \"node_modules/ejs-mate\": {\n      \"version\": \"4.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/ejs-mate/-/ejs-mate-4.0.0.tgz\",\n      \"integrity\": \"sha512-AYRN19jgrTHIuzbe2mQU5SEmTw6Ja/lVo+e9NKLLsCMdaKrk7D/SFr3QroiGnbDAi6moBezBSAdYQoyLbYzfuA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"ejs\": \"^3.1.7\"\n      },\n      \"engines\": {\n        \"node\": \">=10.0.0\"\n      }\n    },\n    \"node_modules/encodeurl\": {\n      \"version\": \"2.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/encodeurl/-/encodeurl-2.0.0.tgz\",\n      \"integrity\": \"sha512-Q0n9HRi4m6JuGIV1eFlmvJB7ZEVxu93IrMyiMsGC0lrMJMWzRgx6WGquyfQgZVb31vhGgXnfmPNNXmxnOkRBrg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/es-define-property\": {\n      \"version\": \"1.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/es-define-property/-/es-define-property-1.0.1.tgz\",\n      \"integrity\": \"sha512-e3nRfgfUZ4rNGL232gUgX06QNyyez04KdjFrF+LTRoOXmrOgFKDg4BCdsjW8EnT69eqdYGmRpJwiPVYNrCaW3g==\",\n      \"license\": \"MIT\",\n      \"engines\": {"
+  },
+  {
+    "chunk_id": "8c69bb98-8b11-4b49-b866-f5abd8af0208",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 626,
+    "end_line": 667,
+    "code_snippet": "# File: package-lock.json\n        \"node\": \">= 0.4\"\n      }\n    },\n    \"node_modules/es-errors\": {\n      \"version\": \"1.3.0\",\n      \"resolved\": \"https://registry.npmjs.org/es-errors/-/es-errors-1.3.0.tgz\",\n      \"integrity\": \"sha512-Zf5H2Kxt2xjTvbJvP2ZWLEICxA6j+hAmMzIlypy4xcBg1vKVnx89Wy0GbS+kf5cwCVFFzdCFh2XSCFNULS6csw==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      }\n    },\n    \"node_modules/es-object-atoms\": {\n      \"version\": \"1.1.1\",\n      \"resolved\": \"https://registry.npmjs.org/es-object-atoms/-/es-object-atoms-1.1.1.tgz\",\n      \"integrity\": \"sha512-FGgH2h8zKNim9ljj7dankFPcICIK9Cp5bm+c2gQSYePhpaG5+esrLODihIorn+Pe6FGJzWhXQotPv73jTaldXA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"es-errors\": \"^1.3.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      }\n    },\n    \"node_modules/es-set-tostringtag\": {\n      \"version\": \"2.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/es-set-tostringtag/-/es-set-tostringtag-2.1.0.tgz\",\n      \"integrity\": \"sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"es-errors\": \"^1.3.0\",\n        \"get-intrinsic\": \"^1.2.6\",\n        \"has-tostringtag\": \"^1.0.2\",\n        \"hasown\": \"^2.0.2\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      }\n    },\n    \"node_modules/escape-html\": {\n      \"version\": \"1.0.3\",\n      \"resolved\": \"https://registry.npmjs.org/escape-html/-/escape-html-1.0.3.tgz\","
+  },
+  {
+    "chunk_id": "13b5b431-a6f6-41f7-ae4f-f887f1f99744",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 668,
+    "end_line": 707,
+    "code_snippet": "# File: package-lock.json\n      \"integrity\": \"sha512-NiSupZ4OeuGwr68lGIeym/ksIZMJodUGOSCZ/FSnTxcrekbvqrgdUxlJOMpijaKZVjAJrWrGs/6Jy8OMuyj9ow==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/etag\": {\n      \"version\": \"1.8.1\",\n      \"resolved\": \"https://registry.npmjs.org/etag/-/etag-1.8.1.tgz\",\n      \"integrity\": \"sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/express\": {\n      \"version\": \"4.21.2\",\n      \"resolved\": \"https://registry.npmjs.org/express/-/express-4.21.2.tgz\",\n      \"integrity\": \"sha512-28HqgMZAmih1Czt9ny7qr6ek2qddF4FclbMzwhCREB6OFfH+rXAnuNCwo1/wFvrtbgsQDb4kSbX9de9lFbrXnA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"accepts\": \"~1.3.8\",\n        \"array-flatten\": \"1.1.1\",\n        \"body-parser\": \"1.20.3\",\n        \"content-disposition\": \"0.5.4\",\n        \"content-type\": \"~1.0.4\",\n        \"cookie\": \"0.7.1\",\n        \"cookie-signature\": \"1.0.6\",\n        \"debug\": \"2.6.9\",\n        \"depd\": \"2.0.0\",\n        \"encodeurl\": \"~2.0.0\",\n        \"escape-html\": \"~1.0.3\",\n        \"etag\": \"~1.8.1\",\n        \"finalhandler\": \"1.3.1\",\n        \"fresh\": \"0.5.2\",\n        \"http-errors\": \"2.0.0\",\n        \"merge-descriptors\": \"1.0.3\",\n        \"methods\": \"~1.1.2\",\n        \"on-finished\": \"2.4.1\",\n        \"parseurl\": \"~1.3.3\",\n        \"path-to-regexp\": \"0.1.12\",\n        \"proxy-addr\": \"~2.0.7\",\n        \"qs\": \"6.13.0\","
+  },
+  {
+    "chunk_id": "1025e9c7-8bac-4210-ad5d-aa70dbc1b05c",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 708,
+    "end_line": 753,
+    "code_snippet": "# File: package-lock.json\n        \"range-parser\": \"~1.2.1\",\n        \"safe-buffer\": \"5.2.1\",\n        \"send\": \"0.19.0\",\n        \"serve-static\": \"1.16.2\",\n        \"setprototypeof\": \"1.2.0\",\n        \"statuses\": \"2.0.1\",\n        \"type-is\": \"~1.6.18\",\n        \"utils-merge\": \"1.0.1\",\n        \"vary\": \"~1.1.2\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.10.0\"\n      },\n      \"funding\": {\n        \"type\": \"opencollective\",\n        \"url\": \"https://opencollective.com/express\"\n      }\n    },\n    \"node_modules/express-session\": {\n      \"version\": \"1.18.1\",\n      \"resolved\": \"https://registry.npmjs.org/express-session/-/express-session-1.18.1.tgz\",\n      \"integrity\": \"sha512-a5mtTqEaZvBCL9A9aqkrtfz+3SMDhOVUnjafjo+s7A9Txkq+SVX2DLvSp1Zrv4uCXa3lMSK3viWnh9Gg07PBUA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"cookie\": \"0.7.2\",\n        \"cookie-signature\": \"1.0.7\",\n        \"debug\": \"2.6.9\",\n        \"depd\": \"~2.0.0\",\n        \"on-headers\": \"~1.0.2\",\n        \"parseurl\": \"~1.3.3\",\n        \"safe-buffer\": \"5.2.1\",\n        \"uid-safe\": \"~2.1.5\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.8.0\"\n      }\n    },\n    \"node_modules/express-session/node_modules/cookie\": {\n      \"version\": \"0.7.2\",\n      \"resolved\": \"https://registry.npmjs.org/cookie/-/cookie-0.7.2.tgz\",\n      \"integrity\": \"sha512-yki5XnKuf750l50uGTllt6kKILY4nQ1eNIQatoXEByZ5dWgnKqbnqmTrBE5B4N7lrMJKQ2ytWMiTO2o0v6Ew/w==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },"
+  },
+  {
+    "chunk_id": "27f2ba3a-f6c1-4f81-b4cf-bc3171fd8afe",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 754,
+    "end_line": 786,
+    "code_snippet": "# File: package-lock.json\n    \"node_modules/express-session/node_modules/cookie-signature\": {\n      \"version\": \"1.0.7\",\n      \"resolved\": \"https://registry.npmjs.org/cookie-signature/-/cookie-signature-1.0.7.tgz\",\n      \"integrity\": \"sha512-NXdYc3dLr47pBkpUCHtKSwIOQXLVn8dZEuywboCOJY/osA0wFSLlSawr3KN8qXJEyX66FcONTH8EIlVuK0yyFA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/filelist\": {\n      \"version\": \"1.0.4\",\n      \"resolved\": \"https://registry.npmjs.org/filelist/-/filelist-1.0.4.tgz\",\n      \"integrity\": \"sha512-w1cEuf3S+DrLCQL7ET6kz+gmlJdbq9J7yXCSjK/OZCPA+qEN1WyF4ZAf0YYJa4/shHJra2t/d/r8SV4Ji+x+8Q==\",\n      \"license\": \"Apache-2.0\",\n      \"dependencies\": {\n        \"minimatch\": \"^5.0.1\"\n      }\n    },\n    \"node_modules/filelist/node_modules/brace-expansion\": {\n      \"version\": \"2.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/brace-expansion/-/brace-expansion-2.0.1.tgz\",\n      \"integrity\": \"sha512-XnAIvQ8eM+kC6aULx6wuQiwVsnzsi9d3WxzV3FpWTGA19F621kwdbsAcFKXgKUHZWsy+mY6iL1sHTxWEFCytDA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"balanced-match\": \"^1.0.0\"\n      }\n    },\n    \"node_modules/filelist/node_modules/minimatch\": {\n      \"version\": \"5.1.6\",\n      \"resolved\": \"https://registry.npmjs.org/minimatch/-/minimatch-5.1.6.tgz\",\n      \"integrity\": \"sha512-lKwV/1brpG6mBUFHtb7NUmtABCb2WZZmm2wNiOA5hAb8VdCS4B3dtMWyvcoViccwAW/COERjXLt0zP1zXUN26g==\",\n      \"license\": \"ISC\",\n      \"dependencies\": {\n        \"brace-expansion\": \"^2.0.1\"\n      },\n      \"engines\": {"
+  },
+  {
+    "chunk_id": "ae733895-f3d5-4a0f-8d38-5c266368f81e",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 787,
+    "end_line": 829,
+    "code_snippet": "# File: package-lock.json\n        \"node\": \">=10\"\n      }\n    },\n    \"node_modules/fill-range\": {\n      \"version\": \"7.1.1\",\n      \"resolved\": \"https://registry.npmjs.org/fill-range/-/fill-range-7.1.1.tgz\",\n      \"integrity\": \"sha512-YsGpe3WHLK8ZYi4tWDg2Jy3ebRz2rXowDxnld4bkQB00cc/1Zw9AWnC0i9ztDJitivtQvaI9KaLyKrc+hBW0yg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"to-regex-range\": \"^5.0.1\"\n      },\n      \"engines\": {\n        \"node\": \">=8\"\n      }\n    },\n    \"node_modules/finalhandler\": {\n      \"version\": \"1.3.1\",\n      \"resolved\": \"https://registry.npmjs.org/finalhandler/-/finalhandler-1.3.1.tgz\",\n      \"integrity\": \"sha512-6BN9trH7bp3qvnrRyzsBz+g3lZxTNZTbVO2EV1CS0WIcDbawYVdYvGflME/9QP0h0pYlCDBCTjYa9nZzMDpyxQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"debug\": \"2.6.9\",\n        \"encodeurl\": \"~2.0.0\",\n        \"escape-html\": \"~1.0.3\",\n        \"on-finished\": \"2.4.1\",\n        \"parseurl\": \"~1.3.3\",\n        \"statuses\": \"2.0.1\",\n        \"unpipe\": \"~1.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/follow-redirects\": {\n      \"version\": \"1.15.9\",\n      \"resolved\": \"https://registry.npmjs.org/follow-redirects/-/follow-redirects-1.15.9.tgz\",\n      \"integrity\": \"sha512-gew4GsXizNgdoRyqmyfMHyAmXsZDk6mHkSxZFCzW9gwlbtOW44CDtYavM+y+72qD/Vq2l550kMF52DT8fOLJqQ==\",\n      \"funding\": [\n        {\n          \"type\": \"individual\",\n          \"url\": \"https://github.com/sponsors/RubenVerborgh\"\n        }\n      ],"
+  },
+  {
+    "chunk_id": "f9a18c85-7de8-4c03-bf48-eb47a5143ac1",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 830,
+    "end_line": 874,
+    "code_snippet": "# File: package-lock.json\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=4.0\"\n      },\n      \"peerDependenciesMeta\": {\n        \"debug\": {\n          \"optional\": true\n        }\n      }\n    },\n    \"node_modules/form-data\": {\n      \"version\": \"4.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/form-data/-/form-data-4.0.2.tgz\",\n      \"integrity\": \"sha512-hGfm/slu0ZabnNt4oaRZ6uREyfCj6P4fT/n6A1rGV+Z0VdGXjfOhVUpkn6qVQONHGIFwmveGXyDs75+nr6FM8w==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"asynckit\": \"^0.4.0\",\n        \"combined-stream\": \"^1.0.8\",\n        \"es-set-tostringtag\": \"^2.1.0\",\n        \"mime-types\": \"^2.1.12\"\n      },\n      \"engines\": {\n        \"node\": \">= 6\"\n      }\n    },\n    \"node_modules/forwarded\": {\n      \"version\": \"0.2.0\",\n      \"resolved\": \"https://registry.npmjs.org/forwarded/-/forwarded-0.2.0.tgz\",\n      \"integrity\": \"sha512-buRG0fpBtRHSTCOASe6hD258tEubFoRLb4ZNA6NxMVHNw2gOcwHo9wyablzMzOA5z9xA9L1KNjk/Nt6MT9aYow==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/fresh\": {\n      \"version\": \"0.5.2\",\n      \"resolved\": \"https://registry.npmjs.org/fresh/-/fresh-0.5.2.tgz\",\n      \"integrity\": \"sha512-zJ2mQYM18rEFOudeV4GShTGIQ7RbzA7ozbU9I/XBpm7kqgMywgmylMwXHxZJmkVoYkna9d2pVXVXPdYTP9ej8Q==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/fsevents\": {\n      \"version\": \"2.3.3\","
+  },
+  {
+    "chunk_id": "d39ef0c1-36f2-48e2-b197-9cf1c0a002ce",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 875,
+    "end_line": 909,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/fsevents/-/fsevents-2.3.3.tgz\",\n      \"integrity\": \"sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==\",\n      \"hasInstallScript\": true,\n      \"license\": \"MIT\",\n      \"optional\": true,\n      \"os\": [\n        \"darwin\"\n      ],\n      \"engines\": {\n        \"node\": \"^8.16.0 || ^10.6.0 || >=11.0.0\"\n      }\n    },\n    \"node_modules/function-bind\": {\n      \"version\": \"1.1.2\",\n      \"resolved\": \"https://registry.npmjs.org/function-bind/-/function-bind-1.1.2.tgz\",\n      \"integrity\": \"sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==\",\n      \"license\": \"MIT\",\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/generaterr\": {\n      \"version\": \"1.5.0\",\n      \"resolved\": \"https://registry.npmjs.org/generaterr/-/generaterr-1.5.0.tgz\",\n      \"integrity\": \"sha512-JgcGRv2yUKeboLvvNrq9Bm90P4iJBu7/vd5wSLYqMG5GJ6SxZT46LAAkMfNhQ+EK3jzC+cRBm7P8aUWYyphgcQ==\",\n      \"license\": \"ISC\"\n    },\n    \"node_modules/get-intrinsic\": {\n      \"version\": \"1.3.0\",\n      \"resolved\": \"https://registry.npmjs.org/get-intrinsic/-/get-intrinsic-1.3.0.tgz\",\n      \"integrity\": \"sha512-9fSjSaos/fRIVIp+xSJlE6lfwhES7LNtKaCBIamHsjr2na1BiABJPo0mOjjz8GJDURarmCPGqaiVg5mfjb98CQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"call-bind-apply-helpers\": \"^1.0.2\",\n        \"es-define-property\": \"^1.0.1\","
+  },
+  {
+    "chunk_id": "5286570b-0f67-42f5-a423-0c63b81a96ef",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 910,
+    "end_line": 953,
+    "code_snippet": "# File: package-lock.json\n        \"es-errors\": \"^1.3.0\",\n        \"es-object-atoms\": \"^1.1.1\",\n        \"function-bind\": \"^1.1.2\",\n        \"get-proto\": \"^1.0.1\",\n        \"gopd\": \"^1.2.0\",\n        \"has-symbols\": \"^1.1.0\",\n        \"hasown\": \"^2.0.2\",\n        \"math-intrinsics\": \"^1.1.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/get-proto\": {\n      \"version\": \"1.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/get-proto/-/get-proto-1.0.1.tgz\",\n      \"integrity\": \"sha512-sTSfBjoXBp89JvIKIefqw7U2CCebsc74kiY6awiGogKtoSGbgjYE/G/+l9sF3MWFPNc9IcoOC4ODfKHfxFmp0g==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"dunder-proto\": \"^1.0.1\",\n        \"es-object-atoms\": \"^1.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      }\n    },\n    \"node_modules/glob-parent\": {\n      \"version\": \"5.1.2\",\n      \"resolved\": \"https://registry.npmjs.org/glob-parent/-/glob-parent-5.1.2.tgz\",\n      \"integrity\": \"sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==\",\n      \"license\": \"ISC\",\n      \"dependencies\": {\n        \"is-glob\": \"^4.0.1\"\n      },\n      \"engines\": {\n        \"node\": \">= 6\"\n      }\n    },\n    \"node_modules/gopd\": {\n      \"version\": \"1.2.0\",\n      \"resolved\": \"https://registry.npmjs.org/gopd/-/gopd-1.2.0.tgz\","
+  },
+  {
+    "chunk_id": "b9381aa2-922e-4eb7-b95d-3d94d8702aba",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 954,
+    "end_line": 995,
+    "code_snippet": "# File: package-lock.json\n      \"integrity\": \"sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/has-flag\": {\n      \"version\": \"4.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/has-flag/-/has-flag-4.0.0.tgz\",\n      \"integrity\": \"sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=8\"\n      }\n    },\n    \"node_modules/has-symbols\": {\n      \"version\": \"1.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/has-symbols/-/has-symbols-1.1.0.tgz\",\n      \"integrity\": \"sha512-1cDNdwJ2Jaohmb3sg4OmKaMBwuC48sYni5HUw2DvsC8LjGTLK9h+eb1X6RyuOHe4hT0ULCW68iomhjUoKUqlPQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/has-tostringtag\": {\n      \"version\": \"1.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/has-tostringtag/-/has-tostringtag-1.0.2.tgz\",\n      \"integrity\": \"sha512-NqADB8VjPFLM2V0VvHUewwwsw0ZWBaIdgo+ieHtK3hasLz4qeCRjYcqfB6AQrBggRKppKF8L52/VqdVsO47Dlw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"has-symbols\": \"^1.0.3\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {"
+  },
+  {
+    "chunk_id": "33f68495-ce6b-42f2-ad57-490a79b2ccf4",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 996,
+    "end_line": 1039,
+    "code_snippet": "# File: package-lock.json\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/hasown\": {\n      \"version\": \"2.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/hasown/-/hasown-2.0.2.tgz\",\n      \"integrity\": \"sha512-0hJU9SCPvmMzIBdZFqNPXWa6dqh7WdH0cII9y+CyS8rG3nL48Bclra9HmKhVVUHyPWNH5Y7xDwAB7bfgSjkUMQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"function-bind\": \"^1.1.2\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      }\n    },\n    \"node_modules/http-errors\": {\n      \"version\": \"2.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/http-errors/-/http-errors-2.0.0.tgz\",\n      \"integrity\": \"sha512-FtwrG/euBzaEjYeRqOgly7G0qviiXoJWnvEH2Z1plBdXgbyjv34pHTSb9zoeHMyDy33+DWy5Wt9Wo+TURtOYSQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"depd\": \"2.0.0\",\n        \"inherits\": \"2.0.4\",\n        \"setprototypeof\": \"1.2.0\",\n        \"statuses\": \"2.0.1\",\n        \"toidentifier\": \"1.0.1\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/iconv-lite\": {\n      \"version\": \"0.4.24\",\n      \"resolved\": \"https://registry.npmjs.org/iconv-lite/-/iconv-lite-0.4.24.tgz\",\n      \"integrity\": \"sha512-v3MXnZAcvnywkTUEZomIActle7RXXeedOR31wwl7VlyoXO4Qi9arvSenNQWne1TcRwhCL1HwLI21bEqdpj8/rA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"safer-buffer\": \">= 2.1.2 < 3\"\n      },\n      \"engines\": {\n        \"node\": \">=0.10.0\"\n      }\n    },\n    \"node_modules/ignore-by-default\": {"
+  },
+  {
+    "chunk_id": "ca3a748c-991d-4a61-bab4-70c571a70825",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1040,
+    "end_line": 1074,
+    "code_snippet": "# File: package-lock.json\n      \"version\": \"1.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/ignore-by-default/-/ignore-by-default-1.0.1.tgz\",\n      \"integrity\": \"sha512-Ius2VYcGNk7T90CppJqcIkS5ooHUZyIQK+ClZfMfMNFEF9VSE73Fq+906u/CWu92x4gzZMWOwfFYckPObzdEbA==\",\n      \"license\": \"ISC\"\n    },\n    \"node_modules/inherits\": {\n      \"version\": \"2.0.4\",\n      \"resolved\": \"https://registry.npmjs.org/inherits/-/inherits-2.0.4.tgz\",\n      \"integrity\": \"sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==\",\n      \"license\": \"ISC\"\n    },\n    \"node_modules/ipaddr.js\": {\n      \"version\": \"1.9.1\",\n      \"resolved\": \"https://registry.npmjs.org/ipaddr.js/-/ipaddr.js-1.9.1.tgz\",\n      \"integrity\": \"sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.10\"\n      }\n    },\n    \"node_modules/is-binary-path\": {\n      \"version\": \"2.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/is-binary-path/-/is-binary-path-2.1.0.tgz\",\n      \"integrity\": \"sha512-ZMERYes6pDydyuGidse7OsHxtbI7WVeUEozgR/g7rd0xUimYNlvZRE/K2MgZTjWy725IfelLeVcEM97mmtRGXw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"binary-extensions\": \"^2.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">=8\"\n      }\n    },\n    \"node_modules/is-extglob\": {\n      \"version\": \"2.1.1\",\n      \"resolved\": \"https://registry.npmjs.org/is-extglob/-/is-extglob-2.1.1.tgz\","
+  },
+  {
+    "chunk_id": "94bc1ec1-7044-4c3c-8fc3-e9ff7870796b",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1075,
+    "end_line": 1111,
+    "code_snippet": "# File: package-lock.json\n      \"integrity\": \"sha512-SbKbANkN603Vi4jEZv49LeVJMn4yGwsbzZworEoyEiutsN3nJYdbO36zfhGJ6QEDpOZIFkDtnq5JRxmvl3jsoQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=0.10.0\"\n      }\n    },\n    \"node_modules/is-glob\": {\n      \"version\": \"4.0.3\",\n      \"resolved\": \"https://registry.npmjs.org/is-glob/-/is-glob-4.0.3.tgz\",\n      \"integrity\": \"sha512-xelSayHH36ZgE7ZWhli7pW34hNbNl8Ojv5KVmkJD4hBdD3th8Tfk9vYasLM+mXWOZhFkgZfxhLSnrwRr4elSSg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"is-extglob\": \"^2.1.1\"\n      },\n      \"engines\": {\n        \"node\": \">=0.10.0\"\n      }\n    },\n    \"node_modules/is-number\": {\n      \"version\": \"7.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/is-number/-/is-number-7.0.0.tgz\",\n      \"integrity\": \"sha512-41Cifkg6e8TylSpdtTpeLVMqvSBEVzTttHvERD741+pnZ8ANv0004MRL43QKPDlK9cGvNp6NZWZUBlbGXYxxng==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=0.12.0\"\n      }\n    },\n    \"node_modules/isarray\": {\n      \"version\": \"1.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/isarray/-/isarray-1.0.0.tgz\",\n      \"integrity\": \"sha512-VLghIWNM6ELQzo7zwmcg0NmTVyWKYjvIeM83yjp0wRDTmUnrM678fQbcKBo6n2CJEF0szoG//ytg+TKla89ALQ==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/jake\": {\n      \"version\": \"10.9.2\",\n      \"resolved\": \"https://registry.npmjs.org/jake/-/jake-10.9.2.tgz\",\n      \"integrity\": \"sha512-2P4SQ0HrLQ+fw6llpLnOaGAvN2Zu6778SJMrCUwns4fOoG9ayrTiZk3VV8sCPkVZF8ab0zksVpS8FDY5pRCNBA==\","
+  },
+  {
+    "chunk_id": "25d9ffd1-0895-437f-8840-f0637c15d457",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1112,
+    "end_line": 1155,
+    "code_snippet": "# File: package-lock.json\n      \"license\": \"Apache-2.0\",\n      \"dependencies\": {\n        \"async\": \"^3.2.3\",\n        \"chalk\": \"^4.0.2\",\n        \"filelist\": \"^1.0.4\",\n        \"minimatch\": \"^3.1.2\"\n      },\n      \"bin\": {\n        \"jake\": \"bin/cli.js\"\n      },\n      \"engines\": {\n        \"node\": \">=10\"\n      }\n    },\n    \"node_modules/joi\": {\n      \"version\": \"17.13.3\",\n      \"resolved\": \"https://registry.npmjs.org/joi/-/joi-17.13.3.tgz\",\n      \"integrity\": \"sha512-otDA4ldcIx+ZXsKHWmp0YizCweVRZG96J10b0FevjfuncLO1oX59THoAmHkNubYJ+9gWsYsp5k8v4ib6oDv1fA==\",\n      \"license\": \"BSD-3-Clause\",\n      \"dependencies\": {\n        \"@hapi/hoek\": \"^9.3.0\",\n        \"@hapi/topo\": \"^5.1.0\",\n        \"@sideway/address\": \"^4.1.5\",\n        \"@sideway/formula\": \"^3.0.1\",\n        \"@sideway/pinpoint\": \"^2.0.0\"\n      }\n    },\n    \"node_modules/kareem\": {\n      \"version\": \"2.6.3\",\n      \"resolved\": \"https://registry.npmjs.org/kareem/-/kareem-2.6.3.tgz\",\n      \"integrity\": \"sha512-C3iHfuGUXK2u8/ipq9LfjFfXFxAZMQJJq7vLS45r3D9Y2xQ/m4S8zaR4zMLFWh9AsNPXmcFfUDhTEO8UIC/V6Q==\",\n      \"license\": \"Apache-2.0\",\n      \"engines\": {\n        \"node\": \">=12.0.0\"\n      }\n    },\n    \"node_modules/kruptein\": {\n      \"version\": \"3.0.7\",\n      \"resolved\": \"https://registry.npmjs.org/kruptein/-/kruptein-3.0.7.tgz\",\n      \"integrity\": \"sha512-vTftnEjfbqFHLqxDUMQCj6gBo5lKqjV4f0JsM8rk8rM3xmvFZ2eSy4YALdaye7E+cDKnEj7eAjFR3vwh8a4PgQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"asn1.js\": \"^5.4.1\"\n      },"
+  },
+  {
+    "chunk_id": "0321e346-8f0a-400c-afac-2b9b6f4ab44b",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1156,
+    "end_line": 1191,
+    "code_snippet": "# File: package-lock.json\n      \"engines\": {\n        \"node\": \">8\"\n      }\n    },\n    \"node_modules/lodash\": {\n      \"version\": \"4.17.21\",\n      \"resolved\": \"https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz\",\n      \"integrity\": \"sha512-v2kDEe57lecTulaDIuNTPy3Ry4gLGJ6Z1O3vE1krgXZNrsQ+LFTGHVxVjcXPs17LhbZVGedAJv8XZ1tvj5FvSg==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/math-intrinsics\": {\n      \"version\": \"1.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/math-intrinsics/-/math-intrinsics-1.1.0.tgz\",\n      \"integrity\": \"sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      }\n    },\n    \"node_modules/media-typer\": {\n      \"version\": \"0.3.0\",\n      \"resolved\": \"https://registry.npmjs.org/media-typer/-/media-typer-0.3.0.tgz\",\n      \"integrity\": \"sha512-dq+qelQ9akHpcOl/gUVRTxVIOkAJ1wR3QAvb4RsVjS8oVoFjDGTc679wJYmUmknUF5HwMLOgb5O+a3KxfWapPQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/memory-pager\": {\n      \"version\": \"1.5.0\",\n      \"resolved\": \"https://registry.npmjs.org/memory-pager/-/memory-pager-1.5.0.tgz\",\n      \"integrity\": \"sha512-ZS4Bp4r/Zoeq6+NLJpP+0Zzm0pR8whtGPf1XExKLJBAczGMnSi3It14OiNCStjQjM6NU1okjQGSxgEZN8eBYKg==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/merge-descriptors\": {\n      \"version\": \"1.0.3\","
+  },
+  {
+    "chunk_id": "a1b46246-6dc1-4d22-976b-ad01606b191a",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1192,
+    "end_line": 1227,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/merge-descriptors/-/merge-descriptors-1.0.3.tgz\",\n      \"integrity\": \"sha512-gaNvAS7TZ897/rVaZ0nMtAyxNyi/pdbjbAwUpFQpN70GqnVfOiXpeUUMKRBmzXaSQ8DdTX4/0ms62r2K+hE6mQ==\",\n      \"license\": \"MIT\",\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/sindresorhus\"\n      }\n    },\n    \"node_modules/method-override\": {\n      \"version\": \"3.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/method-override/-/method-override-3.0.0.tgz\",\n      \"integrity\": \"sha512-IJ2NNN/mSl9w3kzWB92rcdHpz+HjkxhDJWNDBqSlas+zQdP8wBiJzITPg08M/k2uVvMow7Sk41atndNtt/PHSA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"debug\": \"3.1.0\",\n        \"methods\": \"~1.1.2\",\n        \"parseurl\": \"~1.3.2\",\n        \"vary\": \"~1.1.2\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.10\"\n      }\n    },\n    \"node_modules/method-override/node_modules/debug\": {\n      \"version\": \"3.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/debug/-/debug-3.1.0.tgz\",\n      \"integrity\": \"sha512-OX8XqP7/1a9cqkxYw2yXss15f26NKWBpDXQd0/uK/KPqdQhxbPa994hnzjcE2VqQpDslf55723cKPUOGSmMY3g==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"ms\": \"2.0.0\"\n      }\n    },\n    \"node_modules/methods\": {\n      \"version\": \"1.1.2\",\n      \"resolved\": \"https://registry.npmjs.org/methods/-/methods-1.1.2.tgz\",\n      \"integrity\": \"sha512-iclAHeNqNm68zFtnZ0e+1L2yUIdvzNoauKU4WBA3VvH/vPFieF7qfRlwUZU+DA9P9bPXIS90ulxoUoCH23sV2w==\",\n      \"license\": \"MIT\","
+  },
+  {
+    "chunk_id": "b30da918-2a19-4b62-beb9-3bbc3d47463f",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1228,
+    "end_line": 1268,
+    "code_snippet": "# File: package-lock.json\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/mime\": {\n      \"version\": \"1.6.0\",\n      \"resolved\": \"https://registry.npmjs.org/mime/-/mime-1.6.0.tgz\",\n      \"integrity\": \"sha512-x0Vn8spI+wuJ1O6S7gnbaQg8Pxh4NNHb7KSINmEWKiPE4RKOplvijn+NkmYmmRgP68mc70j2EbeTFRsrswaQeg==\",\n      \"license\": \"MIT\",\n      \"bin\": {\n        \"mime\": \"cli.js\"\n      },\n      \"engines\": {\n        \"node\": \">=4\"\n      }\n    },\n    \"node_modules/mime-db\": {\n      \"version\": \"1.52.0\",\n      \"resolved\": \"https://registry.npmjs.org/mime-db/-/mime-db-1.52.0.tgz\",\n      \"integrity\": \"sha512-sPU4uV7dYlvtWJxwwxHD0PuihVNiE7TyAbQ5SWxDCB9mUYvOgroQOwYQQOKPJ8CIbE+1ETVlOoK1UC2nU3gYvg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/mime-types\": {\n      \"version\": \"2.1.35\",\n      \"resolved\": \"https://registry.npmjs.org/mime-types/-/mime-types-2.1.35.tgz\",\n      \"integrity\": \"sha512-ZDY+bPm5zTTF+YpCrAU9nK0UgICYPT0QtT1NZWFv4s++TNkcgVaT0g6+4R2uI4MjQjzysHB1zxuWL50hzaeXiw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"mime-db\": \"1.52.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/minimalistic-assert\": {\n      \"version\": \"1.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/minimalistic-assert/-/minimalistic-assert-1.0.1.tgz\",\n      \"integrity\": \"sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==\","
+  },
+  {
+    "chunk_id": "ae232776-c7f8-4327-baa8-589f98b3bad8",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1269,
+    "end_line": 1308,
+    "code_snippet": "# File: package-lock.json\n      \"license\": \"ISC\"\n    },\n    \"node_modules/minimatch\": {\n      \"version\": \"3.1.2\",\n      \"resolved\": \"https://registry.npmjs.org/minimatch/-/minimatch-3.1.2.tgz\",\n      \"integrity\": \"sha512-J7p63hRiAjw1NDEww1W7i37+ByIrOWO5XQQAzZ3VOcL0PNybwpfmV/N05zFAzwQ9USyEcX6t3UO+K5aqBQOIHw==\",\n      \"license\": \"ISC\",\n      \"dependencies\": {\n        \"brace-expansion\": \"^1.1.7\"\n      },\n      \"engines\": {\n        \"node\": \"*\"\n      }\n    },\n    \"node_modules/minimist\": {\n      \"version\": \"1.2.8\",\n      \"resolved\": \"https://registry.npmjs.org/minimist/-/minimist-1.2.8.tgz\",\n      \"integrity\": \"sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA==\",\n      \"license\": \"MIT\",\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/mkdirp\": {\n      \"version\": \"0.5.6\",\n      \"resolved\": \"https://registry.npmjs.org/mkdirp/-/mkdirp-0.5.6.tgz\",\n      \"integrity\": \"sha512-FP+p8RB8OWpF3YZBCrP5gtADmtXApB5AMLn+vdyA+PyxCjrCs00mjyUozssO33cwDeT3wNGdLxJ5M//YqtHAJw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"minimist\": \"^1.2.6\"\n      },\n      \"bin\": {\n        \"mkdirp\": \"bin/cmd.js\"\n      }\n    },\n    \"node_modules/mongodb\": {\n      \"version\": \"6.15.0\",\n      \"resolved\": \"https://registry.npmjs.org/mongodb/-/mongodb-6.15.0.tgz\",\n      \"integrity\": \"sha512-ifBhQ0rRzHDzqp9jAQP6OwHSH7dbYIQjD3SbJs9YYk9AikKEettW/9s/tbSFDTpXcRbF+u1aLrhHxDFaYtZpFQ==\",\n      \"license\": \"Apache-2.0\","
+  },
+  {
+    "chunk_id": "d1d4efba-d419-4220-b15d-1d9df9ce9fed",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1309,
+    "end_line": 1356,
+    "code_snippet": "# File: package-lock.json\n      \"dependencies\": {\n        \"@mongodb-js/saslprep\": \"^1.1.9\",\n        \"bson\": \"^6.10.3\",\n        \"mongodb-connection-string-url\": \"^3.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">=16.20.1\"\n      },\n      \"peerDependencies\": {\n        \"@aws-sdk/credential-providers\": \"^3.188.0\",\n        \"@mongodb-js/zstd\": \"^1.1.0 || ^2.0.0\",\n        \"gcp-metadata\": \"^5.2.0\",\n        \"kerberos\": \"^2.0.1\",\n        \"mongodb-client-encryption\": \">=6.0.0 <7\",\n        \"snappy\": \"^7.2.2\",\n        \"socks\": \"^2.7.1\"\n      },\n      \"peerDependenciesMeta\": {\n        \"@aws-sdk/credential-providers\": {\n          \"optional\": true\n        },\n        \"@mongodb-js/zstd\": {\n          \"optional\": true\n        },\n        \"gcp-metadata\": {\n          \"optional\": true\n        },\n        \"kerberos\": {\n          \"optional\": true\n        },\n        \"mongodb-client-encryption\": {\n          \"optional\": true\n        },\n        \"snappy\": {\n          \"optional\": true\n        },\n        \"socks\": {\n          \"optional\": true\n        }\n      }\n    },\n    \"node_modules/mongodb-connection-string-url\": {\n      \"version\": \"3.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/mongodb-connection-string-url/-/mongodb-connection-string-url-3.0.2.tgz\",\n      \"integrity\": \"sha512-rMO7CGo/9BFwyZABcKAWL8UJwH/Kc2x0g72uhDWzG48URRax5TCIcJ7Rc3RZqffZzO/Gwff/jyKwCU9TN8gehA==\",\n      \"license\": \"Apache-2.0\",\n      \"dependencies\": {\n        \"@types/whatwg-url\": \"^11.0.2\","
+  },
+  {
+    "chunk_id": "cbbdf521-c07c-4115-82f3-ee348962ae1a",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1357,
+    "end_line": 1398,
+    "code_snippet": "# File: package-lock.json\n        \"whatwg-url\": \"^14.1.0 || ^13.0.0\"\n      }\n    },\n    \"node_modules/mongoose\": {\n      \"version\": \"8.13.0\",\n      \"resolved\": \"https://registry.npmjs.org/mongoose/-/mongoose-8.13.0.tgz\",\n      \"integrity\": \"sha512-e/iYV1mPeOkg+SWAMHzt3t42/EZyER3OB1H2pjP9C3vQ+Qb5DMeV9Kb+YCUycKgScA3fbwL7dKG4EpinGlg21g==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"bson\": \"^6.10.3\",\n        \"kareem\": \"2.6.3\",\n        \"mongodb\": \"~6.15.0\",\n        \"mpath\": \"0.9.0\",\n        \"mquery\": \"5.0.0\",\n        \"ms\": \"2.1.3\",\n        \"sift\": \"17.1.3\"\n      },\n      \"engines\": {\n        \"node\": \">=16.20.1\"\n      },\n      \"funding\": {\n        \"type\": \"opencollective\",\n        \"url\": \"https://opencollective.com/mongoose\"\n      }\n    },\n    \"node_modules/mongoose/node_modules/ms\": {\n      \"version\": \"2.1.3\",\n      \"resolved\": \"https://registry.npmjs.org/ms/-/ms-2.1.3.tgz\",\n      \"integrity\": \"sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/mpath\": {\n      \"version\": \"0.9.0\",\n      \"resolved\": \"https://registry.npmjs.org/mpath/-/mpath-0.9.0.tgz\",\n      \"integrity\": \"sha512-ikJRQTk8hw5DEoFVxHG1Gn9T/xcjtdnOKIU1JTmGjZZlg9LST2mBLmcX3/ICIbgJydT2GOc15RnNy5mHmzfSew==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=4.0.0\"\n      }\n    },\n    \"node_modules/mquery\": {\n      \"version\": \"5.0.0\","
+  },
+  {
+    "chunk_id": "cc4492ad-2944-453f-abb3-1df7959fdf30",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1399,
+    "end_line": 1439,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/mquery/-/mquery-5.0.0.tgz\",\n      \"integrity\": \"sha512-iQMncpmEK8R8ncT8HJGsGc9Dsp8xcgYMVSbs5jgnm1lFHTZqMJTUWTDx1LBO8+mK3tPNZWFLBghQEIOULSTHZg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"debug\": \"4.x\"\n      },\n      \"engines\": {\n        \"node\": \">=14.0.0\"\n      }\n    },\n    \"node_modules/mquery/node_modules/debug\": {\n      \"version\": \"4.4.0\",\n      \"resolved\": \"https://registry.npmjs.org/debug/-/debug-4.4.0.tgz\",\n      \"integrity\": \"sha512-6WTZ/IxCY/T6BALoZHaE4ctp9xm+Z5kY/pzYaCHRFeyVhojxlrm+46y68HA6hr0TcwEssoxNiDEUJQjfPZ/RYA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"ms\": \"^2.1.3\"\n      },\n      \"engines\": {\n        \"node\": \">=6.0\"\n      },\n      \"peerDependenciesMeta\": {\n        \"supports-color\": {\n          \"optional\": true\n        }\n      }\n    },\n    \"node_modules/mquery/node_modules/ms\": {\n      \"version\": \"2.1.3\",\n      \"resolved\": \"https://registry.npmjs.org/ms/-/ms-2.1.3.tgz\",\n      \"integrity\": \"sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/ms\": {\n      \"version\": \"2.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/ms/-/ms-2.0.0.tgz\",\n      \"integrity\": \"sha512-Tpp60P6IUJDTuOq/5Z8cdskzJujfwqfOTkrwIwj7IRISpnkJnT6SyJ4PCPnGMoFjC9ddhal5KVIYtAt97ix05A==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/multer\": {\n      \"version\": \"1.4.5-lts.2\","
+  },
+  {
+    "chunk_id": "a2bd5e5c-c453-496a-8d12-81112422ba68",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1440,
+    "end_line": 1476,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/multer/-/multer-1.4.5-lts.2.tgz\",\n      \"integrity\": \"sha512-VzGiVigcG9zUAoCNU+xShztrlr1auZOlurXynNvO9GiWD1/mTBbUljOKY+qMeazBqXgRnjzeEgJI/wyjJUHg9A==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"append-field\": \"^1.0.0\",\n        \"busboy\": \"^1.0.0\",\n        \"concat-stream\": \"^1.5.2\",\n        \"mkdirp\": \"^0.5.4\",\n        \"object-assign\": \"^4.1.1\",\n        \"type-is\": \"^1.6.4\",\n        \"xtend\": \"^4.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 6.0.0\"\n      }\n    },\n    \"node_modules/multer-storage-cloudinary\": {\n      \"version\": \"4.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/multer-storage-cloudinary/-/multer-storage-cloudinary-4.0.0.tgz\",\n      \"integrity\": \"sha512-25lm9R6o5dWrHLqLvygNX+kBOxprzpmZdnVKH4+r68WcfCt8XV6xfQaMuAg+kUE5Xmr8mJNA4gE0AcBj9FJyWA==\",\n      \"license\": \"MIT\",\n      \"peerDependencies\": {\n        \"cloudinary\": \"^1.21.0\"\n      }\n    },\n    \"node_modules/negotiator\": {\n      \"version\": \"0.6.3\",\n      \"resolved\": \"https://registry.npmjs.org/negotiator/-/negotiator-0.6.3.tgz\",\n      \"integrity\": \"sha512-+EUsqGPLsM+j/zdChZjsnX51g4XrHFOIXwfnCVPGlQk/k5giakcKsuxCObBRu6DSm9opw/O6slWbJdghQM4bBg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/node-fetch\": {\n      \"version\": \"2.7.0\",\n      \"resolved\": \"https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz\","
+  },
+  {
+    "chunk_id": "84d477f1-5782-4520-ab21-ccdcc3fb323b",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1477,
+    "end_line": 1512,
+    "code_snippet": "# File: package-lock.json\n      \"integrity\": \"sha512-c4FRfUm/dbcWZ7U+1Wq0AwCyFL+3nt2bEw05wfxSz+DWpWsitgmSgYmy2dQdWyKC1694ELPqMs/YzUSNozLt8A==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"whatwg-url\": \"^5.0.0\"\n      },\n      \"engines\": {\n        \"node\": \"4.x || >=6.0.0\"\n      },\n      \"peerDependencies\": {\n        \"encoding\": \"^0.1.0\"\n      },\n      \"peerDependenciesMeta\": {\n        \"encoding\": {\n          \"optional\": true\n        }\n      }\n    },\n    \"node_modules/node-fetch/node_modules/tr46\": {\n      \"version\": \"0.0.3\",\n      \"resolved\": \"https://registry.npmjs.org/tr46/-/tr46-0.0.3.tgz\",\n      \"integrity\": \"sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/node-fetch/node_modules/webidl-conversions\": {\n      \"version\": \"3.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz\",\n      \"integrity\": \"sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==\",\n      \"license\": \"BSD-2-Clause\"\n    },\n    \"node_modules/node-fetch/node_modules/whatwg-url\": {\n      \"version\": \"5.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz\",\n      \"integrity\": \"sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"tr46\": \"~0.0.3\","
+  },
+  {
+    "chunk_id": "a32737aa-7927-4e0c-b9c4-b984fadd2287",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1513,
+    "end_line": 1558,
+    "code_snippet": "# File: package-lock.json\n        \"webidl-conversions\": \"^3.0.0\"\n      }\n    },\n    \"node_modules/node-geocoder\": {\n      \"version\": \"4.4.1\",\n      \"resolved\": \"https://registry.npmjs.org/node-geocoder/-/node-geocoder-4.4.1.tgz\",\n      \"integrity\": \"sha512-krx50Gxl4yBgMBhfUhOuNwStzLi+gAYaa46gs0e+ftTvaqLsjKYDFVxC8ff6RLc2f11Gp7Y+R1mkzwsE2c0chw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"bluebird\": \"^3.5.2\",\n        \"node-fetch\": \"^2.6.0\"\n      },\n      \"engines\": {\n        \"node\": \">=18\"\n      }\n    },\n    \"node_modules/nodemon\": {\n      \"version\": \"3.1.9\",\n      \"resolved\": \"https://registry.npmjs.org/nodemon/-/nodemon-3.1.9.tgz\",\n      \"integrity\": \"sha512-hdr1oIb2p6ZSxu3PB2JWWYS7ZQ0qvaZsc3hK8DR8f02kRzc8rjYmxAIvdz+aYC+8F2IjNaB7HMcSDg8nQpJxyg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"chokidar\": \"^3.5.2\",\n        \"debug\": \"^4\",\n        \"ignore-by-default\": \"^1.0.1\",\n        \"minimatch\": \"^3.1.2\",\n        \"pstree.remy\": \"^1.1.8\",\n        \"semver\": \"^7.5.3\",\n        \"simple-update-notifier\": \"^2.0.0\",\n        \"supports-color\": \"^5.5.0\",\n        \"touch\": \"^3.1.0\",\n        \"undefsafe\": \"^2.0.5\"\n      },\n      \"bin\": {\n        \"nodemon\": \"bin/nodemon.js\"\n      },\n      \"engines\": {\n        \"node\": \">=10\"\n      },\n      \"funding\": {\n        \"type\": \"opencollective\",\n        \"url\": \"https://opencollective.com/nodemon\"\n      }\n    },\n    \"node_modules/nodemon/node_modules/debug\": {\n      \"version\": \"4.4.0\","
+  },
+  {
+    "chunk_id": "ef952aa4-7c6b-4cc2-9117-a37d8d119db2",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1559,
+    "end_line": 1597,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/debug/-/debug-4.4.0.tgz\",\n      \"integrity\": \"sha512-6WTZ/IxCY/T6BALoZHaE4ctp9xm+Z5kY/pzYaCHRFeyVhojxlrm+46y68HA6hr0TcwEssoxNiDEUJQjfPZ/RYA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"ms\": \"^2.1.3\"\n      },\n      \"engines\": {\n        \"node\": \">=6.0\"\n      },\n      \"peerDependenciesMeta\": {\n        \"supports-color\": {\n          \"optional\": true\n        }\n      }\n    },\n    \"node_modules/nodemon/node_modules/has-flag\": {\n      \"version\": \"3.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/has-flag/-/has-flag-3.0.0.tgz\",\n      \"integrity\": \"sha512-sKJf1+ceQBr4SMkvQnBDNDtf4TXpVhVGateu0t918bl30FnbE2m4vNLX+VWe/dpjlb+HugGYzW7uQXH98HPEYw==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=4\"\n      }\n    },\n    \"node_modules/nodemon/node_modules/ms\": {\n      \"version\": \"2.1.3\",\n      \"resolved\": \"https://registry.npmjs.org/ms/-/ms-2.1.3.tgz\",\n      \"integrity\": \"sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/nodemon/node_modules/supports-color\": {\n      \"version\": \"5.5.0\",\n      \"resolved\": \"https://registry.npmjs.org/supports-color/-/supports-color-5.5.0.tgz\",\n      \"integrity\": \"sha512-QjVjwdXIt408MIiAqCX4oUKsgU2EqAGzs2Ppkm4aQYbjm+ZEWEcW4SfFNTr4uMNZma0ey4f5lgLrkB0aX0QMow==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"has-flag\": \"^3.0.0\"\n      },\n      \"engines\": {"
+  },
+  {
+    "chunk_id": "10caa550-d39a-4b12-bdda-ba984ee38944",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1598,
+    "end_line": 1635,
+    "code_snippet": "# File: package-lock.json\n        \"node\": \">=4\"\n      }\n    },\n    \"node_modules/normalize-path\": {\n      \"version\": \"3.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/normalize-path/-/normalize-path-3.0.0.tgz\",\n      \"integrity\": \"sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=0.10.0\"\n      }\n    },\n    \"node_modules/object-assign\": {\n      \"version\": \"4.1.1\",\n      \"resolved\": \"https://registry.npmjs.org/object-assign/-/object-assign-4.1.1.tgz\",\n      \"integrity\": \"sha512-rJgTQnkUnH1sFw8yT6VSU3zD3sWmu6sZhIseY8VX+GRu3P6F7Fu+JNDoXfklElbLJSnc3FUQHVe4cU5hj+BcUg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=0.10.0\"\n      }\n    },\n    \"node_modules/object-inspect\": {\n      \"version\": \"1.13.4\",\n      \"resolved\": \"https://registry.npmjs.org/object-inspect/-/object-inspect-1.13.4.tgz\",\n      \"integrity\": \"sha512-W67iLl4J2EXEGTbfeHCffrjDfitvLANg0UlX3wFUUSTx92KXRFegMHUVgSqE+wvhAbi4WqjGg9czysTV2Epbew==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/on-finished\": {\n      \"version\": \"2.4.1\",\n      \"resolved\": \"https://registry.npmjs.org/on-finished/-/on-finished-2.4.1.tgz\",\n      \"integrity\": \"sha512-oVlzkg3ENAhCk2zdv7IJwd/QUD4z2RxRwpkcGY8psCVcCYZNq4wYnVWALHM+brtuJjePWiYF/ClmuDr8Ch5+kg==\",\n      \"license\": \"MIT\","
+  },
+  {
+    "chunk_id": "4a6987df-4c8b-40e1-b47a-9aebcd5ee869",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1636,
+    "end_line": 1680,
+    "code_snippet": "# File: package-lock.json\n      \"dependencies\": {\n        \"ee-first\": \"1.1.1\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/on-headers\": {\n      \"version\": \"1.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/on-headers/-/on-headers-1.0.2.tgz\",\n      \"integrity\": \"sha512-pZAE+FJLoyITytdqK0U5s+FIpjN0JP3OzFi/u8Rx+EV5/W+JTWGXG8xFzevE7AjBfDqHv/8vL8qQsIhHnqRkrA==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/parseurl\": {\n      \"version\": \"1.3.3\",\n      \"resolved\": \"https://registry.npmjs.org/parseurl/-/parseurl-1.3.3.tgz\",\n      \"integrity\": \"sha512-CiyeOxFT/JZyN5m0z9PfXw4SCBJ6Sygz1Dpl0wqjlhDEGGBP1GnsUVEL0p63hoG1fcj3fHynXi9NYO4nWOL+qQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/passport\": {\n      \"version\": \"0.7.0\",\n      \"resolved\": \"https://registry.npmjs.org/passport/-/passport-0.7.0.tgz\",\n      \"integrity\": \"sha512-cPLl+qZpSc+ireUvt+IzqbED1cHHkDoVYMo30jbJIdOOjQ1MQYZBPiNvmi8UM6lJuOpTPXJGZQk0DtC4y61MYQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"passport-strategy\": \"1.x.x\",\n        \"pause\": \"0.0.1\",\n        \"utils-merge\": \"^1.0.1\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4.0\"\n      },\n      \"funding\": {\n        \"type\": \"github\",\n        \"url\": \"https://github.com/sponsors/jaredhanson\"\n      }\n    },\n    \"node_modules/passport-local\": {\n      \"version\": \"1.0.0\","
+  },
+  {
+    "chunk_id": "3c4a6cef-0fa3-4f1d-99c9-3dc8d1597dd5",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1681,
+    "end_line": 1715,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/passport-local/-/passport-local-1.0.0.tgz\",\n      \"integrity\": \"sha512-9wCE6qKznvf9mQYYbgJ3sVOHmCWoUNMVFoZzNoznmISbhnNNPhN9xfY3sLmScHMetEJeoY7CXwfhCe7argfQow==\",\n      \"dependencies\": {\n        \"passport-strategy\": \"1.x.x\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4.0\"\n      }\n    },\n    \"node_modules/passport-local-mongoose\": {\n      \"version\": \"8.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/passport-local-mongoose/-/passport-local-mongoose-8.0.0.tgz\",\n      \"integrity\": \"sha512-jgfN/B0j11WT5f96QlL5EBvxbIwmzd+tbwPzG1Vk8hzDOF68jrch5M+NFvrHjWjb3lfAU0DkxKmNRT9BjFZysQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"generaterr\": \"^1.5.0\",\n        \"passport-local\": \"^1.0.0\",\n        \"scmp\": \"^2.1.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 8.0.0\"\n      }\n    },\n    \"node_modules/passport-strategy\": {\n      \"version\": \"1.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/passport-strategy/-/passport-strategy-1.0.0.tgz\",\n      \"integrity\": \"sha512-CB97UUvDKJde2V0KDWWB3lyf6PC3FaZP7YxZ2G8OAtn9p4HI9j9JLP9qjOGZFvyl8uwNT8qM+hGnz/n16NI7oA==\",\n      \"engines\": {\n        \"node\": \">= 0.4.0\"\n      }\n    },\n    \"node_modules/path-to-regexp\": {\n      \"version\": \"0.1.12\",\n      \"resolved\": \"https://registry.npmjs.org/path-to-regexp/-/path-to-regexp-0.1.12.tgz\",\n      \"integrity\": \"sha512-RA1GjUVMnvYFxuqovrEqZoxxW5NUZqbwKtYz/Tt7nXerk0LbLblQmrsgdeOxV5SFHf0UDggjS/bSeOZwt1pmEQ==\","
+  },
+  {
+    "chunk_id": "1bc8e191-9ad8-4382-9b2e-43de4c718c79",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1716,
+    "end_line": 1753,
+    "code_snippet": "# File: package-lock.json\n      \"license\": \"MIT\"\n    },\n    \"node_modules/pause\": {\n      \"version\": \"0.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/pause/-/pause-0.0.1.tgz\",\n      \"integrity\": \"sha512-KG8UEiEVkR3wGEb4m5yZkVCzigAD+cVEJck2CzYZO37ZGJfctvVptVO192MwrtPhzONn6go8ylnOdMhKqi4nfg==\"\n    },\n    \"node_modules/picomatch\": {\n      \"version\": \"2.3.1\",\n      \"resolved\": \"https://registry.npmjs.org/picomatch/-/picomatch-2.3.1.tgz\",\n      \"integrity\": \"sha512-JU3teHTNjmE2VCGFzuY8EXzCDVwEqB2a8fsIvwaStHhAWJEeVd1o1QD80CU6+ZdEXXSLbSsuLwJjkCBWqRQUVA==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=8.6\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/jonschlinkert\"\n      }\n    },\n    \"node_modules/process-nextick-args\": {\n      \"version\": \"2.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/process-nextick-args/-/process-nextick-args-2.0.1.tgz\",\n      \"integrity\": \"sha512-3ouUOpQhtgrbOa17J7+uxOTpITYWaGP7/AhoR3+A+/1e9skrzelGi/dXzEYyvbxubEF6Wn2ypscTKiKJFFn1ag==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/proxy-addr\": {\n      \"version\": \"2.0.7\",\n      \"resolved\": \"https://registry.npmjs.org/proxy-addr/-/proxy-addr-2.0.7.tgz\",\n      \"integrity\": \"sha512-llQsMLSUDUPT44jdrU/O37qlnifitDP+ZwrmmZcoSKyLKvtZxpyV0n2/bD/N4tBAAZ/gJEdZU7KMraoK1+XYAg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"forwarded\": \"0.2.0\",\n        \"ipaddr.js\": \"1.9.1\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.10\"\n      }\n    },"
+  },
+  {
+    "chunk_id": "2d80457a-23f3-409b-b4ff-38a55286b416",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1754,
+    "end_line": 1778,
+    "code_snippet": "# File: package-lock.json\n    \"node_modules/proxy-from-env\": {\n      \"version\": \"1.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/proxy-from-env/-/proxy-from-env-1.1.0.tgz\",\n      \"integrity\": \"sha512-D+zkORCbA9f1tdWRK0RaCR3GPv50cMxcrz4X8k5LTSUD1Dkw47mKJEZQNunItRTkWwgtaUSo1RVFRIG9ZXiFYg==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/pstree.remy\": {\n      \"version\": \"1.1.8\",\n      \"resolved\": \"https://registry.npmjs.org/pstree.remy/-/pstree.remy-1.1.8.tgz\",\n      \"integrity\": \"sha512-77DZwxQmxKnu3aR542U+X8FypNzbfJ+C5XQDk3uWjWxn6151aIMGthWYRXTqT1E5oJvg+ljaa2OJi+VfvCOQ8w==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/punycode\": {\n      \"version\": \"2.3.1\",\n      \"resolved\": \"https://registry.npmjs.org/punycode/-/punycode-2.3.1.tgz\",\n      \"integrity\": \"sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=6\"\n      }\n    },\n    \"node_modules/q\": {\n      \"version\": \"1.5.1\",\n      \"resolved\": \"https://registry.npmjs.org/q/-/q-1.5.1.tgz\",\n      \"integrity\": \"sha512-kV/CThkXo6xyFEZUugw/+pIOywXcDbFYgSct5cT3gqlbkBE1SJdwy6UQoZvodiWF/ckQLZyDE/Bu1M6gVu5lVw==\","
+  },
+  {
+    "chunk_id": "ca5f60a9-cc23-4eea-bcea-7d05fa28cfa3",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1779,
+    "end_line": 1811,
+    "code_snippet": "# File: package-lock.json\n      \"deprecated\": \"You or someone you depend on is using Q, the JavaScript Promise library that gave JavaScript developers strong feelings about promises. They can almost certainly migrate to the native JavaScript promise now. Thank you literally everyone for joining me in this bet against the odds. Be excellent to each other.\\n\\n(For a CapTP with native promises, see @endo/eventual-send and @endo/captp)\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=0.6.0\",\n        \"teleport\": \">=0.2.0\"\n      }\n    },\n    \"node_modules/qs\": {\n      \"version\": \"6.13.0\",\n      \"resolved\": \"https://registry.npmjs.org/qs/-/qs-6.13.0.tgz\",\n      \"integrity\": \"sha512-+38qI9SOr8tfZ4QmJNplMUxqjbe7LKvvZgWdExBOmd+egZTtjLB67Gu0HRX3u/XOq7UU2Nx6nsjvS16Z9uwfpg==\",\n      \"license\": \"BSD-3-Clause\",\n      \"dependencies\": {\n        \"side-channel\": \"^1.0.6\"\n      },\n      \"engines\": {\n        \"node\": \">=0.6\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/random-bytes\": {\n      \"version\": \"1.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/random-bytes/-/random-bytes-1.0.0.tgz\",\n      \"integrity\": \"sha512-iv7LhNVO047HzYR3InF6pUcUsPQiHTM1Qal51DcGSuZFBil1aBBWG5eHPNek7bvILMaYJ/8RU1e8w1AMdHmLQQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/range-parser\": {\n      \"version\": \"1.2.1\","
+  },
+  {
+    "chunk_id": "63b560f5-3ea8-4b0c-a1c6-7777c6f3295d",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1812,
+    "end_line": 1850,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/range-parser/-/range-parser-1.2.1.tgz\",\n      \"integrity\": \"sha512-Hrgsx+orqoygnmhFbKaHE6c296J+HTAQXoxEF6gNupROmmGJRoyzfG3ccAveqCBrwr/2yxQ5BVd/GTl5agOwSg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/raw-body\": {\n      \"version\": \"2.5.2\",\n      \"resolved\": \"https://registry.npmjs.org/raw-body/-/raw-body-2.5.2.tgz\",\n      \"integrity\": \"sha512-8zGqypfENjCIqGhgXToC8aB2r7YrBX+AQAfIPs/Mlk+BtPTztOvTS01NRW/3Eh60J+a48lt8qsCzirQ6loCVfA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"bytes\": \"3.1.2\",\n        \"http-errors\": \"2.0.0\",\n        \"iconv-lite\": \"0.4.24\",\n        \"unpipe\": \"1.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/readable-stream\": {\n      \"version\": \"2.3.8\",\n      \"resolved\": \"https://registry.npmjs.org/readable-stream/-/readable-stream-2.3.8.tgz\",\n      \"integrity\": \"sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"core-util-is\": \"~1.0.0\",\n        \"inherits\": \"~2.0.3\",\n        \"isarray\": \"~1.0.0\",\n        \"process-nextick-args\": \"~2.0.0\",\n        \"safe-buffer\": \"~5.1.1\",\n        \"string_decoder\": \"~1.1.1\",\n        \"util-deprecate\": \"~1.0.1\"\n      }\n    },\n    \"node_modules/readable-stream/node_modules/safe-buffer\": {\n      \"version\": \"5.1.2\","
+  },
+  {
+    "chunk_id": "1d7b280e-e7bf-4e41-9a25-ea46fed85a03",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1851,
+    "end_line": 1889,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.1.2.tgz\",\n      \"integrity\": \"sha512-Gd2UZBJDkXlY7GbJxfsE8/nvKkUEU1G38c1siN6QP6a9PT9MmHB8GnpscSmMJSoF8LOIrt8ud/wPtojys4G6+g==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/readdirp\": {\n      \"version\": \"3.6.0\",\n      \"resolved\": \"https://registry.npmjs.org/readdirp/-/readdirp-3.6.0.tgz\",\n      \"integrity\": \"sha512-hOS089on8RduqdbhvQ5Z37A0ESjsqz6qnRcffsMU3495FuTdqSm+7bhJ29JvIOsBDEEnan5DPu9t3To9VRlMzA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"picomatch\": \"^2.2.1\"\n      },\n      \"engines\": {\n        \"node\": \">=8.10.0\"\n      }\n    },\n    \"node_modules/safe-buffer\": {\n      \"version\": \"5.2.1\",\n      \"resolved\": \"https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.2.1.tgz\",\n      \"integrity\": \"sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ==\",\n      \"funding\": [\n        {\n          \"type\": \"github\",\n          \"url\": \"https://github.com/sponsors/feross\"\n        },\n        {\n          \"type\": \"patreon\",\n          \"url\": \"https://www.patreon.com/feross\"\n        },\n        {\n          \"type\": \"consulting\",\n          \"url\": \"https://feross.org/support\"\n        }\n      ],\n      \"license\": \"MIT\"\n    },\n    \"node_modules/safer-buffer\": {\n      \"version\": \"2.1.2\",\n      \"resolved\": \"https://registry.npmjs.org/safer-buffer/-/safer-buffer-2.1.2.tgz\","
+  },
+  {
+    "chunk_id": "e6dcd978-ef2a-4ce7-a327-45b4753ceebb",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1890,
+    "end_line": 1929,
+    "code_snippet": "# File: package-lock.json\n      \"integrity\": \"sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/scmp\": {\n      \"version\": \"2.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/scmp/-/scmp-2.1.0.tgz\",\n      \"integrity\": \"sha512-o/mRQGk9Rcer/jEEw/yw4mwo3EU/NvYvp577/Btqrym9Qy5/MdWGBqipbALgd2lrdWTJ5/gqDusxfnQBxOxT2Q==\",\n      \"license\": \"BSD-3-Clause\"\n    },\n    \"node_modules/semver\": {\n      \"version\": \"7.7.1\",\n      \"resolved\": \"https://registry.npmjs.org/semver/-/semver-7.7.1.tgz\",\n      \"integrity\": \"sha512-hlq8tAfn0m/61p4BVRcPzIGr6LKiMwo4VM6dGi6pt4qcRkmNzTcWq6eCEjEh+qXjkMDvPlOFFSGwQjoEa6gyMA==\",\n      \"license\": \"ISC\",\n      \"bin\": {\n        \"semver\": \"bin/semver.js\"\n      },\n      \"engines\": {\n        \"node\": \">=10\"\n      }\n    },\n    \"node_modules/send\": {\n      \"version\": \"0.19.0\",\n      \"resolved\": \"https://registry.npmjs.org/send/-/send-0.19.0.tgz\",\n      \"integrity\": \"sha512-dW41u5VfLXu8SJh5bwRmyYUbAoSB3c9uQh6L8h/KtsFREPWpbX1lrljJo186Jc4nmci/sGUZ9a0a0J2zgfq2hw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"debug\": \"2.6.9\",\n        \"depd\": \"2.0.0\",\n        \"destroy\": \"1.2.0\",\n        \"encodeurl\": \"~1.0.2\",\n        \"escape-html\": \"~1.0.3\",\n        \"etag\": \"~1.8.1\",\n        \"fresh\": \"0.5.2\",\n        \"http-errors\": \"2.0.0\",\n        \"mime\": \"1.6.0\",\n        \"ms\": \"2.1.3\",\n        \"on-finished\": \"2.4.1\",\n        \"range-parser\": \"~1.2.1\",\n        \"statuses\": \"2.0.1\""
+  },
+  {
+    "chunk_id": "a92fffd8-60ee-433d-9263-2b336afc28ce",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1930,
+    "end_line": 1967,
+    "code_snippet": "# File: package-lock.json\n      },\n      \"engines\": {\n        \"node\": \">= 0.8.0\"\n      }\n    },\n    \"node_modules/send/node_modules/encodeurl\": {\n      \"version\": \"1.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/encodeurl/-/encodeurl-1.0.2.tgz\",\n      \"integrity\": \"sha512-TPJXq8JqFaVYm2CWmPvnP2Iyo4ZSM7/QKcSmuMLDObfpH5fi7RUGmd/rTDf+rut/saiDiQEeVTNgAmJEdAOx0w==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/send/node_modules/ms\": {\n      \"version\": \"2.1.3\",\n      \"resolved\": \"https://registry.npmjs.org/ms/-/ms-2.1.3.tgz\",\n      \"integrity\": \"sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/serve-static\": {\n      \"version\": \"1.16.2\",\n      \"resolved\": \"https://registry.npmjs.org/serve-static/-/serve-static-1.16.2.tgz\",\n      \"integrity\": \"sha512-VqpjJZKadQB/PEbEwvFdO43Ax5dFBZ2UECszz8bQ7pi7wt//PWe1P6MN7eCnjsatYtBT6EuiClbjSWP2WrIoTw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"encodeurl\": \"~2.0.0\",\n        \"escape-html\": \"~1.0.3\",\n        \"parseurl\": \"~1.3.3\",\n        \"send\": \"0.19.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.8.0\"\n      }\n    },\n    \"node_modules/setprototypeof\": {\n      \"version\": \"1.2.0\",\n      \"resolved\": \"https://registry.npmjs.org/setprototypeof/-/setprototypeof-1.2.0.tgz\","
+  },
+  {
+    "chunk_id": "cfa86e94-46e5-4256-af20-804454375416",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1968,
+    "end_line": 2007,
+    "code_snippet": "# File: package-lock.json\n      \"integrity\": \"sha512-E5LDX7Wrp85Kil5bhZv46j8jOeboKq5JMmYM3gVGdGH8xFpPWXUMsNrlODCrkoxMEeNi/XZIwuRvY4XNwYMJpw==\",\n      \"license\": \"ISC\"\n    },\n    \"node_modules/side-channel\": {\n      \"version\": \"1.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/side-channel/-/side-channel-1.1.0.tgz\",\n      \"integrity\": \"sha512-ZX99e6tRweoUXqR+VBrslhda51Nh5MTQwou5tnUDgbtyM0dBgmhEDtWGP/xbKn6hqfPRHujUNwz5fy/wbbhnpw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"es-errors\": \"^1.3.0\",\n        \"object-inspect\": \"^1.13.3\",\n        \"side-channel-list\": \"^1.0.0\",\n        \"side-channel-map\": \"^1.0.1\",\n        \"side-channel-weakmap\": \"^1.0.2\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/side-channel-list\": {\n      \"version\": \"1.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/side-channel-list/-/side-channel-list-1.0.0.tgz\",\n      \"integrity\": \"sha512-FCLHtRD/gnpCiCHEiJLOwdmFP+wzCmDEkc9y7NsYxeF4u7Btsn1ZuwgwJGxImImHicJArLP4R0yX4c2KCrMrTA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"es-errors\": \"^1.3.0\",\n        \"object-inspect\": \"^1.13.3\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/side-channel-map\": {\n      \"version\": \"1.0.1\","
+  },
+  {
+    "chunk_id": "7f523615-264e-4b63-83ba-8272f50ba581",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 2008,
+    "end_line": 2048,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/side-channel-map/-/side-channel-map-1.0.1.tgz\",\n      \"integrity\": \"sha512-VCjCNfgMsby3tTdo02nbjtM/ewra6jPHmpThenkTYh8pG9ucZ/1P8So4u4FGBek/BjpOVsDCMoLA/iuBKIFXRA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"call-bound\": \"^1.0.2\",\n        \"es-errors\": \"^1.3.0\",\n        \"get-intrinsic\": \"^1.2.5\",\n        \"object-inspect\": \"^1.13.3\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/side-channel-weakmap\": {\n      \"version\": \"1.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/side-channel-weakmap/-/side-channel-weakmap-1.0.2.tgz\",\n      \"integrity\": \"sha512-WPS/HvHQTYnHisLo9McqBHOJk2FkHO/tlpvldyrnem4aeQp4hai3gythswg6p01oSoTl58rcpiFAjF2br2Ak2A==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"call-bound\": \"^1.0.2\",\n        \"es-errors\": \"^1.3.0\",\n        \"get-intrinsic\": \"^1.2.5\",\n        \"object-inspect\": \"^1.13.3\",\n        \"side-channel-map\": \"^1.0.1\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.4\"\n      },\n      \"funding\": {\n        \"url\": \"https://github.com/sponsors/ljharb\"\n      }\n    },\n    \"node_modules/sift\": {\n      \"version\": \"17.1.3\",\n      \"resolved\": \"https://registry.npmjs.org/sift/-/sift-17.1.3.tgz\",\n      \"integrity\": \"sha512-Rtlj66/b0ICeFzYTuNvX/EF1igRbbnGSvEyT79McoZa/DeGhMyC5pWKOEsZKnpkqtSeovd5FL/bjHWC3CIIvCQ==\",\n      \"license\": \"MIT\"\n    },"
+  },
+  {
+    "chunk_id": "54db8821-3d10-4744-9494-ee3aa68fd719",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 2049,
+    "end_line": 2086,
+    "code_snippet": "# File: package-lock.json\n    \"node_modules/simple-update-notifier\": {\n      \"version\": \"2.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/simple-update-notifier/-/simple-update-notifier-2.0.0.tgz\",\n      \"integrity\": \"sha512-a2B9Y0KlNXl9u/vsW6sTIu9vGEpfKu2wRV6l1H3XEas/0gUIzGzBoP/IouTcUQbm9JWZLH3COxyn03TYlFax6w==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"semver\": \"^7.5.3\"\n      },\n      \"engines\": {\n        \"node\": \">=10\"\n      }\n    },\n    \"node_modules/sparse-bitfield\": {\n      \"version\": \"3.0.3\",\n      \"resolved\": \"https://registry.npmjs.org/sparse-bitfield/-/sparse-bitfield-3.0.3.tgz\",\n      \"integrity\": \"sha512-kvzhi7vqKTfkh0PZU+2D2PIllw2ymqJKujUcyPMd9Y75Nv4nPbGJZXNhxsgdQab2BmlDct1YnfQCguEvHr7VsQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"memory-pager\": \"^1.0.2\"\n      }\n    },\n    \"node_modules/statuses\": {\n      \"version\": \"2.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/statuses/-/statuses-2.0.1.tgz\",\n      \"integrity\": \"sha512-RwNA9Z/7PrK06rYLIzFMlaF+l73iwpzsqRIFgbMLbTcLD6cOao82TaWefPXQvB2fOC4AjuYSEndS7N/mTCbkdQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/streamsearch\": {\n      \"version\": \"1.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/streamsearch/-/streamsearch-1.1.0.tgz\",\n      \"integrity\": \"sha512-Mcc5wHehp9aXz1ax6bZUyY5afg9u2rv5cqQI3mRrYkGC8rW2hM02jWuwjtL++LS5qinSyhj2QfLyNsuc+VsExg==\",\n      \"engines\": {\n        \"node\": \">=10.0.0\"\n      }\n    },"
+  },
+  {
+    "chunk_id": "b82b5328-131a-477e-a792-351c2b327781",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 2087,
+    "end_line": 2121,
+    "code_snippet": "# File: package-lock.json\n    \"node_modules/string_decoder\": {\n      \"version\": \"1.1.1\",\n      \"resolved\": \"https://registry.npmjs.org/string_decoder/-/string_decoder-1.1.1.tgz\",\n      \"integrity\": \"sha512-n/ShnvDi6FHbbVfviro+WojiFzv+s8MPMHBczVePfUpDJLwoLT0ht1l4YwBCbi8pJAveEEdnkHyPyTP/mzRfwg==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"safe-buffer\": \"~5.1.0\"\n      }\n    },\n    \"node_modules/string_decoder/node_modules/safe-buffer\": {\n      \"version\": \"5.1.2\",\n      \"resolved\": \"https://registry.npmjs.org/safe-buffer/-/safe-buffer-5.1.2.tgz\",\n      \"integrity\": \"sha512-Gd2UZBJDkXlY7GbJxfsE8/nvKkUEU1G38c1siN6QP6a9PT9MmHB8GnpscSmMJSoF8LOIrt8ud/wPtojys4G6+g==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/supports-color\": {\n      \"version\": \"7.2.0\",\n      \"resolved\": \"https://registry.npmjs.org/supports-color/-/supports-color-7.2.0.tgz\",\n      \"integrity\": \"sha512-qpCAvRl9stuOHveKsn7HncJRvv501qIacKzQlO/+Lwxc9+0q2wLyv4Dfvt80/DPn2pqOBsJdDiogXGR9+OvwRw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"has-flag\": \"^4.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">=8\"\n      }\n    },\n    \"node_modules/to-regex-range\": {\n      \"version\": \"5.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/to-regex-range/-/to-regex-range-5.0.1.tgz\",\n      \"integrity\": \"sha512-65P7iz6X5yEr1cwcgvQxbbIw7Uk3gOy5dIdtZ4rDveLqhrdJP+Li/Hx6tyK0NEb+2GCyneCMJiGqrADCSNk8sQ==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"is-number\": \"^7.0.0\"\n      },"
+  },
+  {
+    "chunk_id": "36c75da0-4051-4ac8-b37b-b9493804d328",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 2122,
+    "end_line": 2162,
+    "code_snippet": "# File: package-lock.json\n      \"engines\": {\n        \"node\": \">=8.0\"\n      }\n    },\n    \"node_modules/toidentifier\": {\n      \"version\": \"1.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/toidentifier/-/toidentifier-1.0.1.tgz\",\n      \"integrity\": \"sha512-o5sSPKEkg/DIQNmH43V0/uerLrpzVedkUh8tGNvaeXpfpuwjKenlSox/2O/BTlZUtEe+JG7s5YhEz608PlAHRA==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=0.6\"\n      }\n    },\n    \"node_modules/touch\": {\n      \"version\": \"3.1.1\",\n      \"resolved\": \"https://registry.npmjs.org/touch/-/touch-3.1.1.tgz\",\n      \"integrity\": \"sha512-r0eojU4bI8MnHr8c5bNo7lJDdI2qXlWWJk6a9EAFG7vbhTjElYhBVS3/miuE0uOuoLdb8Mc/rVfsmm6eo5o9GA==\",\n      \"license\": \"ISC\",\n      \"bin\": {\n        \"nodetouch\": \"bin/nodetouch.js\"\n      }\n    },\n    \"node_modules/tr46\": {\n      \"version\": \"5.1.0\",\n      \"resolved\": \"https://registry.npmjs.org/tr46/-/tr46-5.1.0.tgz\",\n      \"integrity\": \"sha512-IUWnUK7ADYR5Sl1fZlO1INDUhVhatWl7BtJWsIhwJ0UAK7ilzzIa8uIqOO/aYVWHZPJkKbEL+362wrzoeRF7bw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"punycode\": \"^2.3.1\"\n      },\n      \"engines\": {\n        \"node\": \">=18\"\n      }\n    },\n    \"node_modules/type-is\": {\n      \"version\": \"1.6.18\",\n      \"resolved\": \"https://registry.npmjs.org/type-is/-/type-is-1.6.18.tgz\",\n      \"integrity\": \"sha512-TkRKr9sUTxEH8MdfuCSP7VizJyzRNMjj2J2do2Jr3Kym598JVdEksuzPQCnlFPW4ky9Q+iA+ma9BGm06XQBy8g==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"media-typer\": \"0.3.0\","
+  },
+  {
+    "chunk_id": "359e74fb-a454-4b02-a301-a2fd3ad93311",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 2163,
+    "end_line": 2203,
+    "code_snippet": "# File: package-lock.json\n        \"mime-types\": \"~2.1.24\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.6\"\n      }\n    },\n    \"node_modules/typedarray\": {\n      \"version\": \"0.0.6\",\n      \"resolved\": \"https://registry.npmjs.org/typedarray/-/typedarray-0.0.6.tgz\",\n      \"integrity\": \"sha512-/aCDEGatGvZ2BIk+HmLf4ifCJFwvKFNb9/JeZPMulfgFracn9QFcAf5GO8B/mweUjSoblS5In0cWhqpfs/5PQA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/uid-safe\": {\n      \"version\": \"2.1.5\",\n      \"resolved\": \"https://registry.npmjs.org/uid-safe/-/uid-safe-2.1.5.tgz\",\n      \"integrity\": \"sha512-KPHm4VL5dDXKz01UuEd88Df+KzynaohSL9fBh096KWAxSKZQDI2uBrVqtvRM4rwrIrRRKsdLNML/lnaaVSRioA==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"random-bytes\": \"~1.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/undefsafe\": {\n      \"version\": \"2.0.5\",\n      \"resolved\": \"https://registry.npmjs.org/undefsafe/-/undefsafe-2.0.5.tgz\",\n      \"integrity\": \"sha512-WxONCrssBM8TSPRqN5EmsjVrsv4A8X12J4ArBiiayv3DyyG3ZlIg6yysuuSYdZsVz3TKcTg2fd//Ujd4CHV1iA==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/unpipe\": {\n      \"version\": \"1.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/unpipe/-/unpipe-1.0.0.tgz\",\n      \"integrity\": \"sha512-pjy2bYhSsufwWlKwPc+l3cN7+wuJlK6uz0YdJEOlQDbl6jo/YlPi4mb8agUkVC8BF7V8NuzeyPNqRksA3hztKQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/util-deprecate\": {\n      \"version\": \"1.0.2\","
+  },
+  {
+    "chunk_id": "b13fb5e3-3c6f-49e9-8e63-4773b914cf46",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 2204,
+    "end_line": 2237,
+    "code_snippet": "# File: package-lock.json\n      \"resolved\": \"https://registry.npmjs.org/util-deprecate/-/util-deprecate-1.0.2.tgz\",\n      \"integrity\": \"sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw==\",\n      \"license\": \"MIT\"\n    },\n    \"node_modules/utils-merge\": {\n      \"version\": \"1.0.1\",\n      \"resolved\": \"https://registry.npmjs.org/utils-merge/-/utils-merge-1.0.1.tgz\",\n      \"integrity\": \"sha512-pMZTvIkT1d+TFGvDOqodOclx0QWkkgi6Tdoa8gC8ffGAAqz9pzPTZWAybbsHHoED/ztMtkv/VoYTYyShUn81hA==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.4.0\"\n      }\n    },\n    \"node_modules/vary\": {\n      \"version\": \"1.1.2\",\n      \"resolved\": \"https://registry.npmjs.org/vary/-/vary-1.1.2.tgz\",\n      \"integrity\": \"sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">= 0.8\"\n      }\n    },\n    \"node_modules/webidl-conversions\": {\n      \"version\": \"7.0.0\",\n      \"resolved\": \"https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-7.0.0.tgz\",\n      \"integrity\": \"sha512-VwddBukDzu71offAQR975unBIGqfKZpM+8ZX6ySk8nYhVoo5CYaZyzt3YBvYtRtO+aoGlqxPg/B87NGVZ/fu6g==\",\n      \"license\": \"BSD-2-Clause\",\n      \"engines\": {\n        \"node\": \">=12\"\n      }\n    },\n    \"node_modules/whatwg-url\": {\n      \"version\": \"14.2.0\",\n      \"resolved\": \"https://registry.npmjs.org/whatwg-url/-/whatwg-url-14.2.0.tgz\","
+  },
+  {
+    "chunk_id": "7570b555-941a-4111-930e-992167c0a049",
+    "file_path": "package-lock.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 2238,
+    "end_line": 2259,
+    "code_snippet": "# File: package-lock.json\n      \"integrity\": \"sha512-De72GdQZzNTUBBChsXueQUnPKDkg/5A5zp7pFDuQAj5UFoENpiACU0wlCvzpAGnTkj++ihpKwKyYewn/XNUbKw==\",\n      \"license\": \"MIT\",\n      \"dependencies\": {\n        \"tr46\": \"^5.1.0\",\n        \"webidl-conversions\": \"^7.0.0\"\n      },\n      \"engines\": {\n        \"node\": \">=18\"\n      }\n    },\n    \"node_modules/xtend\": {\n      \"version\": \"4.0.2\",\n      \"resolved\": \"https://registry.npmjs.org/xtend/-/xtend-4.0.2.tgz\",\n      \"integrity\": \"sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ==\",\n      \"license\": \"MIT\",\n      \"engines\": {\n        \"node\": \">=0.4\"\n      }\n    }\n  }\n}\n"
+  },
+  {
+    "chunk_id": "b16c9195-7a7d-4339-8252-13d18b4d16f8",
+    "file_path": "package.json",
+    "language": "JSON",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 37,
+    "code_snippet": "# File: package.json\n{ \n  \"engines\":{\n    \"node\":\"20.18.0\"\n  },\n  \"name\": \"stayease\",\n  \"version\": \"1.0.0\",\n  \"main\": \"index.js\",\n  \"scripts\": {\n    \"test\": \"echo \\\"Error: no test specified\\\" && exit 1\"\n  },\n  \"keywords\": [],\n  \"author\": \"Manya\",\n  \"license\": \"ISC\",\n  \"description\": \"\",\n  \"dependencies\": {\n    \"axios\": \"^1.8.4\",\n    \"cloudinary\": \"^1.21.0\",\n    \"connect-flash\": \"^0.1.1\",\n    \"connect-mongo\": \"^5.1.0\",\n    \"dotenv\": \"^16.5.0\",\n    \"ejs\": \"^3.1.10\",\n    \"ejs-mate\": \"^4.0.0\",\n    \"express\": \"^4.21.2\",\n    \"express-session\": \"^1.18.1\",\n    \"joi\": \"^17.13.3\",\n    \"method-override\": \"^3.0.0\",\n    \"mongoose\": \"^8.13.0\",\n    \"multer\": \"^1.4.5-lts.2\",\n    \"multer-storage-cloudinary\": \"^4.0.0\",\n    \"node-geocoder\": \"^4.4.1\",\n    \"nodemon\": \"^3.1.9\",\n    \"passport\": \"^0.7.0\",\n    \"passport-local\": \"^1.0.0\",\n    \"passport-local-mongoose\": \"^8.0.0\"\n  }\n}\n"
+  },
+  {
+    "chunk_id": "e5fa21de-92cd-4718-84c4-8d558e372d98",
+    "file_path": "README.md",
+    "language": "Markdown",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 28,
+    "code_snippet": "# File: README.md\n# StayEase \u2013 Full Stack Listing Platform\nStayEase is a full-featured web application for browsing, creating, and managing rental listings. Users can sign up, log in, upload listing images, leave reviews, and explore properties on an interactive map.\n\n\n## Live Demo\nDeployed Link: https://stayease-8y75.onrender.com/listings\n\n\n## Features\n- Full CRUD for rental listings\n- Interactive maps with Leaflet.js\n- Image uploads via Cloudinary\n- Add, edit, and delete listings\n- Add and delete reviews\n- User authentication and authorization\n- Organized using MVC architecture\n- Server-side rendered with EJS\n- Fully responsive UI using HTML, CSS, and JavaScript\n\n\n## Tech Stack\n- Backend: Node.js, Express.js\n- Database: MongoDB + Mongoose\n- Frontend: HTML, CSS, JavaScript, EJS\n- Authentication: Express-session, Passport.js\n- Image Upload: Cloudinary, Multer\n- Maps: Leaflet.js\n"
+  },
+  {
+    "chunk_id": "d3a4f264-30a5-4746-9c62-ea43edb8825b",
+    "file_path": "schema.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 19,
+    "code_snippet": "// File: schema.js\nconst Joi=require(\"joi\");\n\nmodule.exports.listingSchema=Joi.object({\n    listing:Joi.object({\n        title:Joi.string().required(),\n        description:Joi.string().required(),\n        location:Joi.string().required(),\n        country:Joi.string().required(),\n        price:Joi.number().required().min(0),\n        image: Joi.alternatives().try(Joi.string(), Joi.allow(null, \"\")),\n    }).required(),\n})\n\nmodule.exports.reviewSchema=Joi.object({\n    review:Joi.object({\n        comment:Joi.string().required(),\n        rating:Joi.number().required().min(1).max(5),\n    }).required()\n})"
+  },
+  {
+    "chunk_id": "65d1eab7-c420-444d-ace8-a4cd4d680977",
+    "file_path": "controllers/listings.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 49,
+    "code_snippet": "// File: controllers/listings.js\nconst Listing=require(\"../models/listing\");\n\nmodule.exports.index=async(req,res)=>{\n    let allListings=await Listing.find({});\n    res.render(\"listings/index.ejs\",{allListings});\n}\n\nmodule.exports.search=async (req, res) => {\n    const { country } = req.query;\n    if (!country) {\n        return res.redirect(\"/listings\");\n    }\n\n    const allListings = await Listing.find({ country: { $regex: new RegExp(country, \"i\") } });\n\n    if (allListings.length === 0) {\n        req.flash(\"error\", `No listings found for ${country}`);\n        return res.redirect(\"/listings\");\n    }\n\n    res.render(\"listings/index\", { allListings });\n}\n\nmodule.exports.showListing=async(req,res)=>{\n    let {id}=req.params;\n    let listing=await Listing.findById(id)\n    .populate({path:\"reviews\",populate:{path:\"author\"}})\n    .populate(\"owner\");\n    if(!listing){\n        req.flash(\"error\",\"Listing you requested for does not exist!\");\n        res.redirect(\"/listings\");\n    }\n    console.log(listing);\n    res.render(\"listings/show.ejs\",{listing});\n}\n\nmodule.exports.newRenderForm=(req,res)=>{\n    res.render(\"listings/new.ejs\");\n}\n\nmodule.exports.newListing=async (req, res, next) => {\n    let url=req.file.path;\n    let filename=req.file.filename;     \n    const newListing = new Listing(req.body.listing);\n    newListing.owner=req.user._id;\n    newListing.image={url,filename};\n    await newListing.save();\n    req.flash(\"success\",\"New Listing added!\");\n    res.redirect(\"/listings\");"
+  },
+  {
+    "chunk_id": "541e4c2c-65b0-4846-9d42-831b62a4bc82",
+    "file_path": "controllers/listings.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 50,
+    "end_line": 82,
+    "code_snippet": "// File: controllers/listings.js\n}\n\nmodule.exports.editRenderForm=async(req,res)=>{\n    let {id}=req.params;\n    let listing=await Listing.findById(id);\n    if(!listing){\n        req.flash(\"error\",\"Listing you requested for does not exist!\");\n        res.redirect(\"/listings\");\n    }\n    let originalListingUrl=listing.image.url;\n    originalListingUrl=originalListingUrl.replace(\"/upload\",\"/upload/w_250\");\n    res.render(\"listings/edit.ejs\",{listing,originalListingUrl});\n}\n\nmodule.exports.EditSuccess=async(req,res)=>{\n    let {id} = req.params;\n    let listing=await Listing.findByIdAndUpdate(id,{...req.body.listing});\n    if(typeof req.file!==\"undefined\"){\n        let url=req.file.path;\n        let filename=req.file.filename;\n        listing.image={url,filename};\n        await listing.save();\n    }\n    req.flash(\"success\",\"Listing successfully edited!\");\n    res.redirect(`/listings/${id}`);\n}\n\nmodule.exports.DestroyListing=async(req,res)=>{\n    let {id}=req.params;\n    let deletedlisting=await Listing.findByIdAndDelete(id);\n    req.flash(\"success\",\"Listing Deleted!\");\n    res.redirect(\"/listings\");\n}"
+  },
+  {
+    "chunk_id": "dbdb7af0-6aac-4895-9e47-ca49e973d16e",
+    "file_path": "controllers/reviews.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 22,
+    "code_snippet": "// File: controllers/reviews.js\nconst Review=require(\"../models/review\");\nconst Listing=require(\"../models/listing\");\n\nmodule.exports.createReview=async (req,res)=>{\n    let listing=await Listing.findById(req.params.id)\n    let newReview=new Review(req.body.review);\n    newReview.author=req.user._id;\n    listing.reviews.push(newReview);\n\n    await newReview.save();\n    await listing.save();\n    req.flash(\"success\",\"New Review added!\");\n    res.redirect(`/listings/${listing._id}`);\n}\n\nmodule.exports.DeleteReview=async(req,res)=>{\n    let {id,reviewId}=req.params;\n    await Listing.findByIdAndUpdate(id,{$pull:{reviews:reviewId}});\n    await Review.findByIdAndDelete(reviewId);\n    req.flash(\"success\",\"Review Deleted!\");\n    res.redirect(`/listings/${id}`);\n}"
+  },
+  {
+    "chunk_id": "1df0a38d-da99-4453-a47b-30718d5b4f4b",
+    "file_path": "controllers/users.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 43,
+    "code_snippet": "// File: controllers/users.js\nconst User=require(\"../models/user\");\n\nmodule.exports.signup=(req,res)=>{\n    res.render(\"user/signup.ejs\");\n}\n\nmodule.exports.signupAuthenticate=async(req,res)=>{\n    try{\n        let {username,email,password}=req.body;\n        const newUser=new User({email,username});\n        const regUser=await User.register(newUser,password);\n        req.login(regUser,(err)=>{\n            if(err){\n                return next(err);\n            }\n            req.flash(\"success\",\"Welcome to StayEase\");\n            res.redirect(\"/listings\");\n        })\n    }catch(err){\n        req.flash(\"error\",err.message);\n        res.redirect(\"/signup\");\n    } \n}\n\nmodule.exports.login=(req,res)=>{\n    res.render(\"user/login.ejs\");\n}\n\nmodule.exports.userAuthenticate=async(req,res)=>{\n    req.flash(\"success\",\"Welcome back to StayEase!\");\n    let redirectUrl=res.locals.redirectUrl || \"/listings\"\n    res.redirect(redirectUrl);\n}\n\nmodule.exports.logout=(req,res,next)=>{\n    req.logout((err)=>{\n        if(err){\n            return next(err);\n        }\n        req.flash(\"success\",\"You are successfully loged out!\");\n        res.redirect(\"/listings\");\n    })\n}"
+  },
+  {
+    "chunk_id": "428af46b-1f59-4452-9a14-5698329d84eb",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 35,
+    "code_snippet": "// File: init/data.js\nconst sampleListings = [\n  {\n    title: \"Cozy Beachfront Cottage\",\n    description:\n      \"Escape to this charming beachfront cottage for a relaxing getaway. Enjoy stunning ocean views and easy access to the beach.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1552733407-5d5c46c3bb3b?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTB8fHRyYXZlbHxlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1500,\n    location: \"Malibu\",\n    country: \"United States\",\n  },\n  {\n    title: \"Modern Loft in Downtown\",\n    description:\n      \"Stay in the heart of the city in this stylish loft apartment. Perfect for urban explorers!\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1501785888041-af3ef285b470?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTh8fHRyYXZlbHxlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1200,\n    location: \"New York City\",\n    country: \"United States\",\n  },\n  {\n    title: \"Mountain Retreat\",\n    description:\n      \"Unplug and unwind in this peaceful mountain cabin. Surrounded by nature, it's a perfect place to recharge.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1571896349842-33c89424de2d?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8N3x8aG90ZWxzfGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1000,\n    location: \"Aspen\","
+  },
+  {
+    "chunk_id": "ddc8f46d-d337-49a9-a61a-ab23c96e4cd3",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 36,
+    "end_line": 74,
+    "code_snippet": "// File: init/data.js\n    country: \"United States\",\n  },\n  {\n    title: \"Historic Villa in Tuscany\",\n    description:\n      \"Experience the charm of Tuscany in this beautifully restored villa. Explore the rolling hills and vineyards.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1566073771259-6a8506099945?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8aG90ZWxzfGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 2500,\n    location: \"Florence\",\n    country: \"Italy\",\n  },\n  {\n    title: \"Secluded Treehouse Getaway\",\n    description:\n      \"Live among the treetops in this unique treehouse retreat. A true nature lover's paradise.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTV8fGhvdGVsc3xlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 800,\n    location: \"Portland\",\n    country: \"United States\",\n  },\n  {\n    title: \"Beachfront Paradise\",\n    description:\n      \"Step out of your door onto the sandy beach. This beachfront condo offers the ultimate relaxation.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MjB8fGhvdGVsc3xlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 2000,\n    location: \"Cancun\",\n    country: \"Mexico\",\n  },\n  {"
+  },
+  {
+    "chunk_id": "9074e82d-2d30-4ffc-b899-313b5412b69c",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 75,
+    "end_line": 110,
+    "code_snippet": "// File: init/data.js\n    title: \"Rustic Cabin by the Lake\",\n    description:\n      \"Spend your days fishing and kayaking on the serene lake. This cozy cabin is perfect for outdoor enthusiasts.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTB8fG1vdW50YWlufGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 900,\n    location: \"Lake Tahoe\",\n    country: \"United States\",\n  },\n  {\n    title: \"Luxury Penthouse with City Views\",\n    description:\n      \"Indulge in luxury living with panoramic city views from this stunning penthouse apartment.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1622396481328-9b1b78cdd9fd?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8c2t5JTIwdmFjYXRpb258ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 3500,\n    location: \"Los Angeles\",\n    country: \"United States\",\n  },\n  {\n    title: \"Ski-In/Ski-Out Chalet\",\n    description:\n      \"Hit the slopes right from your doorstep in this ski-in/ski-out chalet in the Swiss Alps.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1502784444187-359ac186c5bb?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTJ8fHNreSUyMHZhY2F0aW9ufGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 3000,\n    location: \"Verbier\",\n    country: \"Switzerland\",\n  },\n  {"
+  },
+  {
+    "chunk_id": "d751e1ba-9416-4fb8-8eab-9648d2e4fff0",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 111,
+    "end_line": 146,
+    "code_snippet": "// File: init/data.js\n    title: \"Safari Lodge in the Serengeti\",\n    description:\n      \"Experience the thrill of the wild in a comfortable safari lodge. Witness the Great Migration up close.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1493246507139-91e8fad9978e?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Mjl8fG1vdW50YWlufGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 4000,\n    location: \"Serengeti National Park\",\n    country: \"Tanzania\",\n  },\n  {\n    title: \"Historic Canal House\",\n    description:\n      \"Stay in a piece of history in this beautifully preserved canal house in Amsterdam's iconic district.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8Y2FtcGluZ3xlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1800,\n    location: \"Amsterdam\",\n    country: \"Netherlands\",\n  },\n  {\n    title: \"Private Island Retreat\",\n    description:\n      \"Have an entire island to yourself for a truly exclusive and unforgettable vacation experience.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1618140052121-39fc6db33972?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8bG9kZ2V8ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 10000,\n    location: \"Fiji\",\n    country: \"Fiji\",\n  },\n  {"
+  },
+  {
+    "chunk_id": "81104d63-72ab-422d-912b-e68d35d1435d",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 147,
+    "end_line": 182,
+    "code_snippet": "// File: init/data.js\n    title: \"Charming Cottage in the Cotswolds\",\n    description:\n      \"Escape to the picturesque Cotswolds in this quaint and charming cottage with a thatched roof.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1602088113235-229c19758e9f?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8N3x8YmVhY2glMjB2YWNhdGlvbnxlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1200,\n    location: \"Cotswolds\",\n    country: \"United Kingdom\",\n  },\n  {\n    title: \"Historic Brownstone in Boston\",\n    description:\n      \"Step back in time in this elegant historic brownstone located in the heart of Boston.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1533619239233-6280475a633a?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTR8fHNreSUyMHZhY2F0aW9ufGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 2200,\n    location: \"Boston\",\n    country: \"United States\",\n  },\n  {\n    title: \"Beachfront Bungalow in Bali\",\n    description:\n      \"Relax on the sandy shores of Bali in this beautiful beachfront bungalow with a private pool.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1602391833977-358a52198938?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MzJ8fGNhbXBpbmd8ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1800,\n    location: \"Bali\",\n    country: \"Indonesia\",\n  },\n  {"
+  },
+  {
+    "chunk_id": "4c766558-cbf8-4312-9741-82f57e622d76",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 183,
+    "end_line": 220,
+    "code_snippet": "// File: init/data.js\n    title: \"Mountain View Cabin in Banff\",\n    description:\n      \"Enjoy breathtaking mountain views from this cozy cabin in the Canadian Rockies.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1521401830884-6c03c1c87ebb?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTJ8fGxvZGdlfGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1500,\n    location: \"Banff\",\n    country: \"Canada\",\n  },\n  {\n    title: \"Art Deco Apartment in Miami\",\n    description:\n      \"Step into the glamour of the 1920s in this stylish Art Deco apartment in South Beach.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://plus.unsplash.com/premium_photo-1670963964797-942df1804579?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTZ8fGxvZGdlfGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1600,\n    location: \"Miami\",\n    country: \"United States\",\n  },\n  {\n    title: \"Tropical Villa in Phuket\",\n    description:\n      \"Escape to a tropical paradise in this luxurious villa with a private infinity pool in Phuket.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1470165301023-58dab8118cc9?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTl8fGxvZGdlfGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 3000,\n    location: \"Phuket\",\n    country: \"Thailand\",\n  },\n  {\n    title: \"Historic Castle in Scotland\",\n    description:"
+  },
+  {
+    "chunk_id": "2a012fcd-ef7c-46fc-aa14-aa0a3d5de5d7",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 221,
+    "end_line": 256,
+    "code_snippet": "// File: init/data.js\n      \"Live like royalty in this historic castle in the Scottish Highlands. Explore the rugged beauty of the area.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1585543805890-6051f7829f98?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTl8fGJlYWNoJTIwdmFjYXRpb258ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 4000,\n    location: \"Scottish Highlands\",\n    country: \"United Kingdom\",\n  },\n  {\n    title: \"Desert Oasis in Dubai\",\n    description:\n      \"Experience luxury in the middle of the desert in this opulent oasis in Dubai with a private pool.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1518684079-3c830dcef090?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Mnx8ZHViYWl8ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 5000,\n    location: \"Dubai\",\n    country: \"United Arab Emirates\",\n  },\n  {\n    title: \"Rustic Log Cabin in Montana\",\n    description:\n      \"Unplug and unwind in this cozy log cabin surrounded by the natural beauty of Montana.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1586375300773-8384e3e4916f?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTN8fGxvZGdlfGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1100,\n    location: \"Montana\",\n    country: \"United States\",\n  },\n  {\n    title: \"Beachfront Villa in Greece\",\n    description:"
+  },
+  {
+    "chunk_id": "2091eae7-df57-49be-95ab-699269621926",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 257,
+    "end_line": 292,
+    "code_snippet": "// File: init/data.js\n      \"Enjoy the crystal-clear waters of the Mediterranean in this beautiful beachfront villa on a Greek island.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1602343168117-bb8ffe3e2e9f?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NXx8dmlsbGF8ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 2500,\n    location: \"Mykonos\",\n    country: \"Greece\",\n  },\n  {\n    title: \"Eco-Friendly Treehouse Retreat\",\n    description:\n      \"Stay in an eco-friendly treehouse nestled in the forest. It's the perfect escape for nature lovers.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1488462237308-ecaa28b729d7?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8OXx8c2t5JTIwdmFjYXRpb258ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 750,\n    location: \"Costa Rica\",\n    country: \"Costa Rica\",\n  },\n  {\n    title: \"Historic Cottage in Charleston\",\n    description:\n      \"Experience the charm of historic Charleston in this beautifully restored cottage with a private garden.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1587381420270-3e1a5b9e6904?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTB8fGxvZGdlfGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1600,\n    location: \"Charleston\",\n    country: \"United States\",\n  },\n  {\n    title: \"Modern Apartment in Tokyo\",\n    description:"
+  },
+  {
+    "chunk_id": "076b707c-b0b7-4675-ae96-51a609cdd952",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 293,
+    "end_line": 328,
+    "code_snippet": "// File: init/data.js\n      \"Explore the vibrant city of Tokyo from this modern and centrally located apartment.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1480796927426-f609979314bd?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTV8fHRva3lvfGVufDB8fDB8fHww&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 2000,\n    location: \"Tokyo\",\n    country: \"Japan\",\n  },\n  {\n    title: \"Lakefront Cabin in New Hampshire\",\n    description:\n      \"Spend your days by the lake in this cozy cabin in the scenic White Mountains of New Hampshire.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1578645510447-e20b4311e3ce?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NDF8fGNhbXBpbmd8ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1200,\n    location: \"New Hampshire\",\n    country: \"United States\",\n  },\n  {\n    title: \"Luxury Villa in the Maldives\",\n    description:\n      \"Indulge in luxury in this overwater villa in the Maldives with stunning views of the Indian Ocean.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1439066615861-d1af74d74000?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8NHx8bGFrZXxlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 6000,\n    location: \"Maldives\",\n    country: \"Maldives\",\n  },\n  {\n    title: \"Ski Chalet in Aspen\",\n    description:"
+  },
+  {
+    "chunk_id": "20eac1f1-c17d-448e-9bb6-6f5eb454dfdb",
+    "file_path": "init/data.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 329,
+    "end_line": 353,
+    "code_snippet": "// File: init/data.js\n      \"Hit the slopes in style with this luxurious ski chalet in the world-famous Aspen ski resort.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MTh8fGxha2V8ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 4000,\n    location: \"Aspen\",\n    country: \"United States\",\n  },\n  {\n    title: \"Secluded Beach House in Costa Rica\",\n    description:\n      \"Escape to a secluded beach house on the Pacific coast of Costa Rica. Surf, relax, and unwind.\",\n    image: {\n      filename: \"listingimage\",\n      url: \"https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8Mnx8YmVhY2glMjBob3VzZXxlbnwwfHwwfHx8MA%3D%3D&auto=format&fit=crop&w=800&q=60\",\n    },\n    price: 1800,\n    location: \"Costa Rica\",\n    country: \"Costa Rica\",\n  },\n];\n\nmodule.exports = { data: sampleListings };\n"
+  },
+  {
+    "chunk_id": "520e94af-a352-40c5-9197-b177ca9469ee",
+    "file_path": "init/index.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": "main",
+    "start_line": 11,
+    "end_line": 13,
+    "code_snippet": "// File: init/index.js\n// Function: main\nasync function main(){\n    await mongoose.connect(MONGO_URL);\n}"
+  },
+  {
+    "chunk_id": "03c7816e-b5a5-49bd-9825-5dc599d692b1",
+    "file_path": "init/index.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": "initDB",
+    "start_line": 15,
+    "end_line": 23,
+    "code_snippet": "// File: init/index.js\n// Function: initDB\nconst initDB=async()=>{\n    await Listing.deleteMany({});\n    initData.data=initData.data.map((obj)=>({\n        ...obj,\n        owner:\"67f8c1808c7b92bb5988f063\",\n    }));\n    await Listing.insertMany(initData.data);\n    console.log(\"Success\");\n}"
+  },
+  {
+    "chunk_id": "5d30f2fa-1279-4c36-adb3-46c863a8d26d",
+    "file_path": "init/index.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 10,
+    "code_snippet": "// File: init/index.js\nconst mongoose=require(\"mongoose\");\nconst initData=require(\"./data.js\");\nconst Listing=require(\"../models/listing.js\");\n\nconst MONGO_URL=\"mongodb://127.0.0.1:27017/stayease\";\n\nmain().then(()=>{\n    console.log(\"Connected\");\n}).catch((err)=>console.log(err));\n"
+  },
+  {
+    "chunk_id": "f4c1753f-0d4e-4e16-9318-c6a7b244307f",
+    "file_path": "init/index.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 24,
+    "end_line": 25,
+    "code_snippet": "// File: init/index.js\n\ninitDB();"
+  },
+  {
+    "chunk_id": "4c422b64-5484-43de-a448-b26c4b3e7816",
+    "file_path": "models/listing.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 50,
+    "code_snippet": "// File: models/listing.js\nconst mongoose=require(\"mongoose\");\nconst Schema=mongoose.Schema;\nconst Review=require(\"./review.js\");\n\nconst listingSchema=new Schema({\n    title:{\n        type:String,\n        required:true,\n    },\n    description:{\n        type:String,\n    },\n    image:{\n       filename: {type:String},\n        url:{\n            type:String,\n            default:\"https://www.google.com/url?sa=i&url=https%3A%2F%2Fwww.pexels.com%2Fsearch%2Fproperty%2F&psig=AOvVaw3IvDNFmi0AzmMAwYccJ8pi&ust=1742965584513000&source=images&cd=vfe&opi=89978449&ved=0CBQQjRxqFwoTCMCF5sq6pIwDFQAAAAAdAAAAABAE\",\n            set:(v)=>v===\"\"\n            ?\"https://images.unsplash.com/photo-1602391833977-358a52198938?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxzZWFyY2h8MzJ8fGNhbXBpbmd8ZW58MHx8MHx8fDA%3D&auto=format&fit=crop&w=800&q=60\"\n            :v},\n    },\n    price:{\n        type:Number,\n    },\n    location:{\n        type:String,\n    },\n    country:{\n        type:String,\n    },\n    reviews:[\n        {\n            type:Schema.Types.ObjectId,\n            ref:\"Review\",\n        }\n    ],\n    owner:{\n        type:Schema.Types.ObjectId,\n        ref:\"User\",\n    },\n})\n\nlistingSchema.post(\"findOneAndDelete\",async(listing)=>{\n    if(listing){\n        await Review.deleteMany({_id:{$in :listing.reviews}});\n    }\n})\n\nconst Listing=mongoose.model(\"Listing\",listingSchema);\nmodule.exports=Listing;"
+  },
+  {
+    "chunk_id": "013d7403-37f4-41e6-880a-7bd343bcacb8",
+    "file_path": "models/review.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 21,
+    "code_snippet": "// File: models/review.js\nconst mongoose=require(\"mongoose\");\nconst Schema=mongoose.Schema;\n\nconst reviewSchema=new Schema({\n    comment:String,\n    rating:{\n        type:String,\n        min:1,\n        max:5\n    },\n    createdAt:{\n        type:Date,\n        default:Date.now(),\n    },\n    author:{\n        type:Schema.Types.ObjectId,\n        ref:\"User\",\n    }\n});\n\nmodule.exports=mongoose.model(\"Review\",reviewSchema);"
+  },
+  {
+    "chunk_id": "9e5f0ba5-49ce-4a83-a0a9-7c2807025444",
+    "file_path": "models/user.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 13,
+    "code_snippet": "// File: models/user.js\nconst mongoose=require(\"mongoose\");\nconst Schema=mongoose.Schema;\nconst passportLocalMongoose=require(\"passport-local-mongoose\");\n\nconst userSchema=new Schema({\n    email:{\n        type:String,\n        required:true,\n    },\n});\n\nuserSchema.plugin(passportLocalMongoose);\nmodule.exports=mongoose.model(\"User\",userSchema);"
+  },
+  {
+    "chunk_id": "87a47464-5d69-4352-8837-095d076bb549",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 14,
+    "code_snippet": "# File: public/css/rating.css\n.starability-result {\n    position: relative;\n    width: 150px;\n    height: 30px;\n    background-image: url(\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAA8CAMAAABGivqtAAAAxlBMVEUAAACZmZn2viTHuJ72viOampqampr1viSampr3vySampqdnZ34wiX1vSSampr1vSOZmZmampr1viT2vSOampr2viT2viSampr2viSampr2vyX4vyWbm5v3vSSdnZ32wSadnZ36wCWcnJyZmZn/wSr/2ySampr2vSP2viSZmZn2vSSZmZn2vST2viSampr2viSbm5ubm5uZmZn1vSSampqbm5v2vSWampqampr3vSf5wiT5vyagoKD/xCmkpKT/yCSZmZn1vSO4V2dEAAAAQHRSTlMA+vsG9fO6uqdgRSIi7+3q39XVqZWVgnJyX09HPDw1NTAwKRkYB+jh3L6+srKijY2Ef2lpYllZUU5CKigWFQ4Oneh1twAAAZlJREFUOMuV0mdzAiEQBmDgWq4YTWIvKRqT2Htv8P//VJCTGfYQZnw/3fJ4tyO76KE0m1b2fZu+U/pu4QGlA7N+Up5PIz9d+cmkbSrSNr9seT3GKeNYIyeO5j16S28exY5suK0U/QKmmeCCX6xs22hJLVkitMImxCvEs8EG3SCRCN/ViFPqnq5epIzZ07QJJvkM9Tkz1xnkmXbfSvR7f4H8AtXBkLGj74mMvjM1+VHZpAZ4LM4K/LBWEI9jwP71v1ZEQ6dyvQMf8A/1pmdZnKce/VH1iIsdte4U8VEtY23xOujxtFpWDgKbfjD2YeEhY0OzfjGeLyO/XfnNpAcmcjDwKOXRfU1IyiTRyEkaiz67pb9oJHJb9vVqKfgjLBPyF5Sq9T0KmSUhQmtiQrJGPHVi0DoSabj31G2gW3buHd0pY85lNdcCk8xlNDPXMuSyNiwl+theIb9C7RLIpKvviYy+M6H8qGwSAp6Is19+GP6KxwnggJ/kq6Jht5rnRQA4z9zyRRaXssvyqp5I6Vutv0vkpJaJtnjpz/8B19ytIayazLoAAAAASUVORK5CYII=\");\n    font-size: 0.1em;\n    color: transparent;\n  }\n  \n  .starability-result:after {\n    content: ' ';\n    position: absolute;\n    left: 0;\n    height: 30px;"
+  },
+  {
+    "chunk_id": "b2c78579-134d-4c53-a04e-820045bf4c42",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 15,
+    "end_line": 38,
+    "code_snippet": "# File: public/css/rating.css\n    background-image: url(\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAA8CAMAAABGivqtAAAAxlBMVEUAAACZmZn2viTHuJ72viOampqampr1viSampr3vySampqdnZ34wiX1vSSampr1vSOZmZmampr1viT2vSOampr2viT2viSampr2viSampr2vyX4vyWbm5v3vSSdnZ32wSadnZ36wCWcnJyZmZn/wSr/2ySampr2vSP2viSZmZn2vSSZmZn2vST2viSampr2viSbm5ubm5uZmZn1vSSampqbm5v2vSWampqampr3vSf5wiT5vyagoKD/xCmkpKT/yCSZmZn1vSO4V2dEAAAAQHRSTlMA+vsG9fO6uqdgRSIi7+3q39XVqZWVgnJyX09HPDw1NTAwKRkYB+jh3L6+srKijY2Ef2lpYllZUU5CKigWFQ4Oneh1twAAAZlJREFUOMuV0mdzAiEQBmDgWq4YTWIvKRqT2Htv8P//VJCTGfYQZnw/3fJ4tyO76KE0m1b2fZu+U/pu4QGlA7N+Up5PIz9d+cmkbSrSNr9seT3GKeNYIyeO5j16S28exY5suK0U/QKmmeCCX6xs22hJLVkitMImxCvEs8EG3SCRCN/ViFPqnq5epIzZ07QJJvkM9Tkz1xnkmXbfSvR7f4H8AtXBkLGj74mMvjM1+VHZpAZ4LM4K/LBWEI9jwP71v1ZEQ6dyvQMf8A/1pmdZnKce/VH1iIsdte4U8VEtY23xOujxtFpWDgKbfjD2YeEhY0OzfjGeLyO/XfnNpAcmcjDwKOXRfU1IyiTRyEkaiz67pb9oJHJb9vVqKfgjLBPyF5Sq9T0KmSUhQmtiQrJGPHVi0DoSabj31G2gW3buHd0pY85lNdcCk8xlNDPXMuSyNiwl+theIb9C7RLIpKvviYy+M6H8qGwSAp6Is19+GP6KxwnggJ/kq6Jht5rnRQA4z9zyRRaXssvyqp5I6Vutv0vkpJaJtnjpz/8B19ytIayazLoAAAAASUVORK5CYII=\");\n    background-position: 0 -30px;\n  }\n  \n  .starability-result[data-rating=\"5\"]::after {\n    width: 150px;\n  }\n  \n  .starability-result[data-rating=\"4\"]::after {\n    width: 120px;\n  }\n  \n  .starability-result[data-rating=\"3\"]::after {\n    width: 90px;\n  }\n  \n  .starability-result[data-rating=\"2\"]::after {\n    width: 60px;\n  }\n  \n  .starability-result[data-rating=\"1\"]::after {\n    width: 30px;\n  }\n  "
+  },
+  {
+    "chunk_id": "787170e6-fb26-4a7d-9d0f-76b910826dd0",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 39,
+    "end_line": 40,
+    "code_snippet": "# File: public/css/rating.css\n  @media screen and (-webkit-min-device-pixel-ratio: 2), screen and (min-resolution: 192dpi) {\n    .starability-result {"
+  },
+  {
+    "chunk_id": "c3116377-585a-45a0-b5f1-8cd1049df2af",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 41,
+    "end_line": 41,
+    "code_snippet": "# File: public/css/rating.css\n      background-image: url(\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAB4CAMAAACZ62E6AAABAlBMVEUAAACZmZmampr2vSObm5v/yiufn5+ampr1viP1viSZmZn2viOZmZmampqampr2viSampqampqcnJz5vyScnJz3wSf/wyn/xiujo6Oqqqr/0C/1vSOampr2viP2viOampr2viP2vST2viOampqampqampr1vyP3viSampr2vyT4vyX3viSbm5ubm5v5wCT8xSmgoKCampqampr3vyb2wiWenp72viOampqZmZmampr2viP2viP1viSampqbm5v2vyT3viObm5v4vyadnZ34wSSbm5v2viSZmZn2viP2vST2viP2viT1viOZmZn2viT2viX3viT3vyb2vyOZmZn1vSOZmZlNN+fKAAAAVHRSTlMA9uz4PQwS8O7r5+fTw4yMelw2MB0dFRELBgbS+/Hfu7uxqKWdg4N7ZmZMPi8pKRgPs0w7Nhb14drKw6Gck21tXkNDIyMZ1rDLycTBtaqVknlfV0sGP8ZwAAADW0lEQVRYw9zWvYqDQBSG4TPDoCAqKhYKQgoVLFaIgZCkiCBBUqVazv3fyu4aEXWdM85Uy779A+LP58AfTQgw73AwtxFiZIwbxMbUfuB3H4b49YNfZrbGodoI52+cm9hH9sbZwwAXOFbo2zjDsSzWxnecuuvaM8MpdtbEPs7y9azF5phZWrjERaWOPdpLbB81cICrgv3W4mvMLbU6RmFQeA5u5HhFEEbHLdWLsMxvHJXxW16Goh+ZqPyny1Az5j79SsCJoWHsBNAxQ9sNF26bWFuMC8v1LY+mmeTadjaqtaNnnXoxWBcde1nNWnzdb68xrOqvu22/MTzuPutujpJ122NvluSb8tTWk85CclDZQwLS0oa2TQpEKacsJy0kSJaQOKJxROKKxhWJ7zS+k9ijsUdim8Y2ZWNUFBP4pMKfOv8onX9WrsI5gd3VVLXtatxcuU0znGUHCUAS2DgrS6mT6hTzrXEjfIZj5Dk2xKkihqm4wKlQfQRqalhUP9UHo3FIPAG/Et44JVLsDDf0JHmB3OEByOwZES8hSAsviGjBdh3ylh6plmMnW4IyAUVJWcE/76vTell1EIaiMBwIAcWBA9GC0lIdKFXQQUsHVVCklN7ojf3+z3JOxYqK2TH555+K6CJJQtRbr9XtDmCnjH0AX9Va8J+liIMvDtRsCk2pEs6hKVexR2g7KuDihwt5a9MfprY0fkLXU9ZmFLpoJolN6GXKWWfZx0tHCocwKJSxC22ItYUEjmBUJHFjfYz1xQxlfaLiZsBExq2IPtbkNbLtOwwuGgjTLkH43mYtSzam7+1Bsr3nm5uExBQUozEh9V7N7uvmwZcqdpm0C6vJW63bZEuXtbrV2zpDzhrpYLBWMnY1mjV7JWFtMio7zbWniWFxvHnWm1yGxXmOPXP+L3YV2ysjnNhaZNeMcHPvuL27BMnVMaujljBAYyje4niH4g2ONyh+4PiB4gOODyjWcKxh1gZBNoJjEY4R/BLhF4IDEQ4QPBoEoyxH4+bxrUsHyxwxQlg0WHXqYifVLmo67cKY/UtaXFxBV26TLjuHrkp8BPJTMij1xQejdkgO24nf7dBOCRcbzQuNOR9Qs64GzzrfQa8It2oFAA6Zrga9xEeq1KHmLUHIiCAWInsg1x/MLqkMsItF8QAAAABJRU5ErkJggg==\");"
+  },
+  {
+    "chunk_id": "ef4a1d4c-7efc-42d1-9258-aa0bd63e3dc0",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 42,
+    "end_line": 44,
+    "code_snippet": "# File: public/css/rating.css\n      background-size: 30px auto;\n    }\n    .starability-result:after {"
+  },
+  {
+    "chunk_id": "a1aea3af-8e67-4ca2-b59a-cddb54523b3e",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 45,
+    "end_line": 45,
+    "code_snippet": "# File: public/css/rating.css\n      background-image: url(\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAB4CAMAAACZ62E6AAABAlBMVEUAAACZmZmampr2vSObm5v/yiufn5+ampr1viP1viSZmZn2viOZmZmampqampr2viSampqampqcnJz5vyScnJz3wSf/wyn/xiujo6Oqqqr/0C/1vSOampr2viP2viOampr2viP2vST2viOampqampqampr1vyP3viSampr2vyT4vyX3viSbm5ubm5v5wCT8xSmgoKCampqampr3vyb2wiWenp72viOampqZmZmampr2viP2viP1viSampqbm5v2vyT3viObm5v4vyadnZ34wSSbm5v2viSZmZn2viP2vST2viP2viT1viOZmZn2viT2viX3viT3vyb2vyOZmZn1vSOZmZlNN+fKAAAAVHRSTlMA9uz4PQwS8O7r5+fTw4yMelw2MB0dFRELBgbS+/Hfu7uxqKWdg4N7ZmZMPi8pKRgPs0w7Nhb14drKw6Gck21tXkNDIyMZ1rDLycTBtaqVknlfV0sGP8ZwAAADW0lEQVRYw9zWvYqDQBSG4TPDoCAqKhYKQgoVLFaIgZCkiCBBUqVazv3fyu4aEXWdM85Uy779A+LP58AfTQgw73AwtxFiZIwbxMbUfuB3H4b49YNfZrbGodoI52+cm9hH9sbZwwAXOFbo2zjDsSzWxnecuuvaM8MpdtbEPs7y9azF5phZWrjERaWOPdpLbB81cICrgv3W4mvMLbU6RmFQeA5u5HhFEEbHLdWLsMxvHJXxW16Goh+ZqPyny1Az5j79SsCJoWHsBNAxQ9sNF26bWFuMC8v1LY+mmeTadjaqtaNnnXoxWBcde1nNWnzdb68xrOqvu22/MTzuPutujpJ122NvluSb8tTWk85CclDZQwLS0oa2TQpEKacsJy0kSJaQOKJxROKKxhWJ7zS+k9ijsUdim8Y2ZWNUFBP4pMKfOv8onX9WrsI5gd3VVLXtatxcuU0znGUHCUAS2DgrS6mT6hTzrXEjfIZj5Dk2xKkihqm4wKlQfQRqalhUP9UHo3FIPAG/Et44JVLsDDf0JHmB3OEByOwZES8hSAsviGjBdh3ylh6plmMnW4IyAUVJWcE/76vTell1EIaiMBwIAcWBA9GC0lIdKFXQQUsHVVCklN7ojf3+z3JOxYqK2TH555+K6CJJQtRbr9XtDmCnjH0AX9Va8J+liIMvDtRsCk2pEs6hKVexR2g7KuDihwt5a9MfprY0fkLXU9ZmFLpoJolN6GXKWWfZx0tHCocwKJSxC22ItYUEjmBUJHFjfYz1xQxlfaLiZsBExq2IPtbkNbLtOwwuGgjTLkH43mYtSzam7+1Bsr3nm5uExBQUozEh9V7N7uvmwZcqdpm0C6vJW63bZEuXtbrV2zpDzhrpYLBWMnY1mjV7JWFtMio7zbWniWFxvHnWm1yGxXmOPXP+L3YV2ysjnNhaZNeMcHPvuL27BMnVMaujljBAYyje4niH4g2ONyh+4PiB4gOODyjWcKxh1gZBNoJjEY4R/BLhF4IDEQ4QPBoEoyxH4+bxrUsHyxwxQlg0WHXqYifVLmo67cKY/UtaXFxBV26TLjuHrkp8BPJTMij1xQejdkgO24nf7dBOCRcbzQuNOR9Qs64GzzrfQa8It2oFAA6Zrga9xEeq1KHmLUHIiCAWInsg1x/MLqkMsItF8QAAAABJRU5ErkJggg==\");"
+  },
+  {
+    "chunk_id": "f188e8e8-6d20-4ed1-abdf-073748f093f3",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 46,
+    "end_line": 115,
+    "code_snippet": "# File: public/css/rating.css\n      background-size: 30px auto;\n    }\n  }\n  \n  .starability-slot {\n    display: block;\n    position: relative;\n    width: 150px;\n    min-height: 60px;\n    padding: 0;\n    border: none;\n  }\n  \n  .starability-slot > input {\n    position: absolute;\n    margin-right: -100%;\n    opacity: 0;\n  }\n  \n  .starability-slot > input:checked ~ label,\n  .starability-slot > input:focus ~ label {\n    background-position: 0 0;\n  }\n  \n  .starability-slot > input:checked + label,\n  .starability-slot > input:focus + label {\n    background-position: 0 -30px;\n  }\n  \n  .starability-slot > input[disabled]:hover + label {\n    cursor: default;\n  }\n  \n  .starability-slot > input:not([disabled]):hover ~ label {\n    background-position: 0 0;\n  }\n  \n  .starability-slot > input:not([disabled]):hover + label {\n    background-position: 0 -30px;\n  }\n  \n  .starability-slot > input:not([disabled]):hover + label::before {\n    opacity: 1;\n  }\n  \n  .starability-slot > input:focus + label {\n    outline: 1px dotted #999;\n  }\n  \n  .starability-slot .starability-focus-ring {\n    position: absolute;\n    left: 0;\n    width: 100%;\n    height: 30px;\n    outline: 2px dotted #999;\n    pointer-events: none;\n    opacity: 0;\n  }\n  \n  .starability-slot > .input-no-rate:focus ~ .starability-focus-ring {\n    opacity: 1;\n  }\n  \n  .starability-slot > label {\n    position: relative;\n    display: inline-block;\n    float: left;\n    width: 30px;\n    height: 30px;\n    font-size: 0.1em;"
+  },
+  {
+    "chunk_id": "6a696e22-10df-41c9-ab5e-d104193d973f",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 116,
+    "end_line": 127,
+    "code_snippet": "# File: public/css/rating.css\n    color: transparent;\n    cursor: pointer;\n    background-image: url(\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAA8CAMAAABGivqtAAAAxlBMVEUAAACZmZn2viTHuJ72viOampqampr1viSampr3vySampqdnZ34wiX1vSSampr1vSOZmZmampr1viT2vSOampr2viT2viSampr2viSampr2vyX4vyWbm5v3vSSdnZ32wSadnZ36wCWcnJyZmZn/wSr/2ySampr2vSP2viSZmZn2vSSZmZn2vST2viSampr2viSbm5ubm5uZmZn1vSSampqbm5v2vSWampqampr3vSf5wiT5vyagoKD/xCmkpKT/yCSZmZn1vSO4V2dEAAAAQHRSTlMA+vsG9fO6uqdgRSIi7+3q39XVqZWVgnJyX09HPDw1NTAwKRkYB+jh3L6+srKijY2Ef2lpYllZUU5CKigWFQ4Oneh1twAAAZlJREFUOMuV0mdzAiEQBmDgWq4YTWIvKRqT2Htv8P//VJCTGfYQZnw/3fJ4tyO76KE0m1b2fZu+U/pu4QGlA7N+Up5PIz9d+cmkbSrSNr9seT3GKeNYIyeO5j16S28exY5suK0U/QKmmeCCX6xs22hJLVkitMImxCvEs8EG3SCRCN/ViFPqnq5epIzZ07QJJvkM9Tkz1xnkmXbfSvR7f4H8AtXBkLGj74mMvjM1+VHZpAZ4LM4K/LBWEI9jwP71v1ZEQ6dyvQMf8A/1pmdZnKce/VH1iIsdte4U8VEtY23xOujxtFpWDgKbfjD2YeEhY0OzfjGeLyO/XfnNpAcmcjDwKOXRfU1IyiTRyEkaiz67pb9oJHJb9vVqKfgjLBPyF5Sq9T0KmSUhQmtiQrJGPHVi0DoSabj31G2gW3buHd0pY85lNdcCk8xlNDPXMuSyNiwl+theIb9C7RLIpKvviYy+M6H8qGwSAp6Is19+GP6KxwnggJ/kq6Jht5rnRQA4z9zyRRaXssvyqp5I6Vutv0vkpJaJtnjpz/8B19ytIayazLoAAAAASUVORK5CYII=\");\n    background-repeat: no-repeat;\n    background-position: 0 -30px;\n  }\n  \n  .starability-slot > label::before {\n    content: '';\n    position: absolute;\n    display: block;\n    height: 30px;"
+  },
+  {
+    "chunk_id": "6db975fe-36d4-46a4-821a-1686bf314152",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 128,
+    "end_line": 148,
+    "code_snippet": "# File: public/css/rating.css\n    background-image: url(\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB4AAAA8CAMAAABGivqtAAAAxlBMVEUAAACZmZn2viTHuJ72viOampqampr1viSampr3vySampqdnZ34wiX1vSSampr1vSOZmZmampr1viT2vSOampr2viT2viSampr2viSampr2vyX4vyWbm5v3vSSdnZ32wSadnZ36wCWcnJyZmZn/wSr/2ySampr2vSP2viSZmZn2vSSZmZn2vST2viSampr2viSbm5ubm5uZmZn1vSSampqbm5v2vSWampqampr3vSf5wiT5vyagoKD/xCmkpKT/yCSZmZn1vSO4V2dEAAAAQHRSTlMA+vsG9fO6uqdgRSIi7+3q39XVqZWVgnJyX09HPDw1NTAwKRkYB+jh3L6+srKijY2Ef2lpYllZUU5CKigWFQ4Oneh1twAAAZlJREFUOMuV0mdzAiEQBmDgWq4YTWIvKRqT2Htv8P//VJCTGfYQZnw/3fJ4tyO76KE0m1b2fZu+U/pu4QGlA7N+Up5PIz9d+cmkbSrSNr9seT3GKeNYIyeO5j16S28exY5suK0U/QKmmeCCX6xs22hJLVkitMImxCvEs8EG3SCRCN/ViFPqnq5epIzZ07QJJvkM9Tkz1xnkmXbfSvR7f4H8AtXBkLGj74mMvjM1+VHZpAZ4LM4K/LBWEI9jwP71v1ZEQ6dyvQMf8A/1pmdZnKce/VH1iIsdte4U8VEtY23xOujxtFpWDgKbfjD2YeEhY0OzfjGeLyO/XfnNpAcmcjDwKOXRfU1IyiTRyEkaiz67pb9oJHJb9vVqKfgjLBPyF5Sq9T0KmSUhQmtiQrJGPHVi0DoSabj31G2gW3buHd0pY85lNdcCk8xlNDPXMuSyNiwl+theIb9C7RLIpKvviYy+M6H8qGwSAp6Is19+GP6KxwnggJ/kq6Jht5rnRQA4z9zyRRaXssvyqp5I6Vutv0vkpJaJtnjpz/8B19ytIayazLoAAAAASUVORK5CYII=\");\n    background-position: 0 30px;\n    pointer-events: none;\n    opacity: 0;\n  }\n  \n  .starability-slot > label:nth-of-type(5)::before {\n    width: 120px;\n    left: -120px;\n  }\n  \n  .starability-slot > label:nth-of-type(4)::before {\n    width: 90px;\n    left: -90px;\n  }\n  \n  .starability-slot > label:nth-of-type(3)::before {\n    width: 60px;\n    left: -60px;\n  }\n  "
+  },
+  {
+    "chunk_id": "97bb7c6b-b6aa-4e2e-b12b-a2ffa5e7a86d",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 149,
+    "end_line": 160,
+    "code_snippet": "# File: public/css/rating.css\n  .starability-slot > label:nth-of-type(2)::before {\n    width: 30px;\n    left: -30px;\n  }\n  \n  .starability-slot > label:nth-of-type(1)::before {\n    width: 0px;\n    left: 0px;\n  }\n  \n  @media screen and (-webkit-min-device-pixel-ratio: 2), screen and (min-resolution: 192dpi) {\n    .starability-slot > label {"
+  },
+  {
+    "chunk_id": "7abc362f-52a1-4f7c-b3a6-9dddfbfc45a0",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 161,
+    "end_line": 161,
+    "code_snippet": "# File: public/css/rating.css\n      background-image: url(\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAB4CAMAAACZ62E6AAABAlBMVEUAAACZmZmampr2vSObm5v/yiufn5+ampr1viP1viSZmZn2viOZmZmampqampr2viSampqampqcnJz5vyScnJz3wSf/wyn/xiujo6Oqqqr/0C/1vSOampr2viP2viOampr2viP2vST2viOampqampqampr1vyP3viSampr2vyT4vyX3viSbm5ubm5v5wCT8xSmgoKCampqampr3vyb2wiWenp72viOampqZmZmampr2viP2viP1viSampqbm5v2vyT3viObm5v4vyadnZ34wSSbm5v2viSZmZn2viP2vST2viP2viT1viOZmZn2viT2viX3viT3vyb2vyOZmZn1vSOZmZlNN+fKAAAAVHRSTlMA9uz4PQwS8O7r5+fTw4yMelw2MB0dFRELBgbS+/Hfu7uxqKWdg4N7ZmZMPi8pKRgPs0w7Nhb14drKw6Gck21tXkNDIyMZ1rDLycTBtaqVknlfV0sGP8ZwAAADW0lEQVRYw9zWvYqDQBSG4TPDoCAqKhYKQgoVLFaIgZCkiCBBUqVazv3fyu4aEXWdM85Uy779A+LP58AfTQgw73AwtxFiZIwbxMbUfuB3H4b49YNfZrbGodoI52+cm9hH9sbZwwAXOFbo2zjDsSzWxnecuuvaM8MpdtbEPs7y9azF5phZWrjERaWOPdpLbB81cICrgv3W4mvMLbU6RmFQeA5u5HhFEEbHLdWLsMxvHJXxW16Goh+ZqPyny1Az5j79SsCJoWHsBNAxQ9sNF26bWFuMC8v1LY+mmeTadjaqtaNnnXoxWBcde1nNWnzdb68xrOqvu22/MTzuPutujpJ122NvluSb8tTWk85CclDZQwLS0oa2TQpEKacsJy0kSJaQOKJxROKKxhWJ7zS+k9ijsUdim8Y2ZWNUFBP4pMKfOv8onX9WrsI5gd3VVLXtatxcuU0znGUHCUAS2DgrS6mT6hTzrXEjfIZj5Dk2xKkihqm4wKlQfQRqalhUP9UHo3FIPAG/Et44JVLsDDf0JHmB3OEByOwZES8hSAsviGjBdh3ylh6plmMnW4IyAUVJWcE/76vTell1EIaiMBwIAcWBA9GC0lIdKFXQQUsHVVCklN7ojf3+z3JOxYqK2TH555+K6CJJQtRbr9XtDmCnjH0AX9Va8J+liIMvDtRsCk2pEs6hKVexR2g7KuDihwt5a9MfprY0fkLXU9ZmFLpoJolN6GXKWWfZx0tHCocwKJSxC22ItYUEjmBUJHFjfYz1xQxlfaLiZsBExq2IPtbkNbLtOwwuGgjTLkH43mYtSzam7+1Bsr3nm5uExBQUozEh9V7N7uvmwZcqdpm0C6vJW63bZEuXtbrV2zpDzhrpYLBWMnY1mjV7JWFtMio7zbWniWFxvHnWm1yGxXmOPXP+L3YV2ysjnNhaZNeMcHPvuL27BMnVMaujljBAYyje4niH4g2ONyh+4PiB4gOODyjWcKxh1gZBNoJjEY4R/BLhF4IDEQ4QPBoEoyxH4+bxrUsHyxwxQlg0WHXqYifVLmo67cKY/UtaXFxBV26TLjuHrkp8BPJTMij1xQejdkgO24nf7dBOCRcbzQuNOR9Qs64GzzrfQa8It2oFAA6Zrga9xEeq1KHmLUHIiCAWInsg1x/MLqkMsItF8QAAAABJRU5ErkJggg==\");"
+  },
+  {
+    "chunk_id": "147109a2-731c-435f-b562-5bfab3b3eea4",
+    "file_path": "public/css/rating.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 162,
+    "end_line": 197,
+    "code_snippet": "# File: public/css/rating.css\n      background-size: 30px auto;\n    }\n  }\n  \n  @media screen and (-ms-high-contrast: active) {\n    .starability-slot {\n      width: auto;\n    }\n    .starability-slot > input {\n      position: static;\n      margin-right: 0;\n      opacity: 1;\n    }\n    .starability-slot .input-no-rate {\n      display: none;\n    }\n    .starability-slot > label {\n      display: inline;\n      float: none;\n      width: auto;\n      height: auto;\n      font-size: 1em;\n      color: inherit;\n      background: none;\n    }\n    .starability-slot > label::before, .starability-slot > label::after {\n      display: none;\n    }\n  }\n  \n  .starability-slot > input:checked ~ label,\n  .starability-slot > input:hover ~ label,\n  .starability-slot > input:focus ~ label {\n    -webkit-transition: background-position .7s;\n    transition: background-position .7s;\n  }"
+  },
+  {
+    "chunk_id": "a7cd1294-3bee-4f16-8a53-e87965f67621",
+    "file_path": "public/css/style.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 97,
+    "code_snippet": "# File: public/css/style.css\nbody{\n    display:flex;\n    flex-direction: column;\n    min-height: 100vh;\n}\n\n.container{\n    flex:1;\n}\n\n.navbar{\n    height:5rem;\n    background-color: white;\n}\n\n.navbar-nav .d-flex {\n    display: flex;\n    justify-content: flex-start; \n    align-items: center;\n    width: auto; \n  }\n  \n  .search-inp {\n    width: auto;\n    font-size: 0.8 rem;\n    max-width: 250px;\n  }\n  \n  .btn-search {\n    background-color: #fe424d;\n    color: #fff;\n    border-radius: 25px;\n    padding: 0.5rem 1rem; \n    margin-left: 0.5rem; \n    font-size:1.5rem;\n  }\n  \n \n  @media (max-width: 768px) {\n    .navbar {\n      background-color: #f1f1f1; \n    }\n  \n    .navbar-collapse {\n      background-color: #f1f1f1; \n      padding: 1rem;\n      border-radius: 0 0 12px 12px;\n    }\n  \n    .navbar-nav .d-flex {\n      flex-direction: column;\n      align-items: flex-start; \n      width: 100%; \n    }\n  \n    .search-inp {\n      width: 100%; \n      margin-bottom: 1rem; \n    }\n  \n    .btn-search {\n      width: 30%; \n      padding: 1rem; \n    }\n  }\n  \n.fa-compass{\n    color: #fe424d;\n    font-size:2rem;\n}\n\n.nav-link{\n    color:#222222 !important;\n}\n\n.f-info-links,.f-info-socials,.f-info-brand{\n    width:100%;\n    display: flex;\n    align-items: center;\n    justify-content: center;\n}\n\n.f-info-links a{\n    text-decoration:none;\n    color:#222222;\n}\n\n.f-info-links a:hover{\n    text-decoration: underline;\n}\n\n.f-info-socials i{\n    font-size:1.2rem;\n    margin-right:.75rem;\n}\n\n.f-info{"
+  },
+  {
+    "chunk_id": "ba47eadc-758c-4fa9-b549-6920bce40d67",
+    "file_path": "public/css/style.css",
+    "language": "CSS",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 98,
+    "end_line": 174,
+    "code_snippet": "# File: public/css/style.css\n    text-align: center;\n    height: 8rem;\n    background-color: #ebebeb;\n    display:flex;\n    flex-wrap: wrap;\n    justify-content: center;\n    align-items: space-evenly;\n}\n\n/* cards */\n.listing-card{\n    border:none !important;\n    margin-bottom: 2rem;\n}\n\n.card-img-top{\n    border-radius: 1rem !important;\n    width: 100% !important;\n    object-fit: cover !important;\n}\n\n.card-body{\n    padding: 0 !important;\n}\n\n.card-text {\n    font-weight: 400 !important;\n}\n\n.listing-link{\n    text-decoration: none;\n}\n\n.card-img-overlay{\n    opacity:0;\n}\n\n.card-img-overlay:hover{\n    opacity: 0.2;\n    background-color:white ;\n}\n\n/* add page */\n.add-btn{\n    background-color: #fe424d !important;\n    border:none !important;\n}\n\n/* edit page */\n.edit-btn{\n    background-color: #fe424d !important;\n    border:none !important;\n}\n\n.show-img{\n    height:30vh;\n    padding-left: 0;\n    padding-right: 0;\n}\n\n.btns{\n    display: flex;\n    margin-left: 20rem;\n}\n\n#map.responsive-map {\n    height: 400px;\n    width: 100%;\n    border-radius: 10px;\n    box-shadow: 0 0 10px rgba(0,0,0,0.1);\n  }\n\n  @media (max-width: 576px) {\n    #map.responsive-map {\n      height: 300px;\n    }\n  }"
+  },
+  {
+    "chunk_id": "9f017dc6-427f-46bc-810f-a3b902169be3",
+    "file_path": "public/js/map.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 23,
+    "code_snippet": "// File: public/js/map.js\nfetch(`https://nominatim.openstreetmap.org/search?format=json&q=${cityLocation}`)\n  .then(response => response.json())\n  .then(data => {\n    if (data && data.length > 0) {\n      const lat = data[0].lat;\n      const lon = data[0].lon;\n\n      const map = L.map('map').setView([lat, lon], 12);\n\n      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {\n      }).addTo(map);\n\n      L.marker([lat, lon]).addTo(map)\n        .bindPopup(\"Exact location provided after booking\")\n        .openPopup();\n    } else {\n      alert(\"Could not locate the city on the map.\");\n    }\n  })\n  .catch(err => {\n    console.error(\"Map error:\", err);\n  });\n"
+  },
+  {
+    "chunk_id": "ce6ce0a4-f0c0-4d5f-b111-d102d4e93fd3",
+    "file_path": "public/js/script.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 16,
+    "code_snippet": "// File: public/js/script.js\n(() => {\n    'use strict'\n    const forms = document.querySelectorAll('.needs-validation')\n\n    Array.from(forms).forEach(form => {\n      form.addEventListener('submit', event => {\n        if (!form.checkValidity()) {\n          event.preventDefault()\n          event.stopPropagation()\n        }\n  \n        form.classList.add('was-validated')\n      }, false)\n    })\n  })()\n"
+  },
+  {
+    "chunk_id": "38246032-64be-4444-ad35-cb565e9dae02",
+    "file_path": "routes/listing.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 31,
+    "code_snippet": "// File: routes/listing.js\nconst express=require(\"express\");\nconst router=express.Router();\nconst Listing=require(\"../models/listing.js\");\nconst wrapAsync=require(\"../utils/wrapAsync.js\");\nconst ExpressError=require(\"../utils/ExpressError.js\");\nconst {listingSchema}=require(\"../schema.js\");\nconst {isLoggedIn, isOwner,validateListing}=require(\"../middleware.js\")\nconst listingController=require(\"../controllers/listings.js\");\nconst multer=require(\"multer\");\nconst {storage}=require(\"../cloudConfig.js\")\nconst upload=multer({storage});\n\nrouter.route(\"/\")\n.get(wrapAsync(listingController.index))\n.post(upload.single(\"listing[image][url]\"),validateListing, wrapAsync(listingController.newListing));\n\n\nrouter.get(\"/search\", wrapAsync(listingController.search));\n\n\nrouter.get(\"/new\",isLoggedIn,listingController.newRenderForm);\n\nrouter.route(\"/:id\")\n.get(wrapAsync(listingController.showListing))\n.put(isLoggedIn,isOwner,upload.single(\"listing[image][url]\"),\n    validateListing,wrapAsync(listingController.EditSuccess))\n.delete(isLoggedIn,isOwner,wrapAsync(listingController.DestroyListing));\n\nrouter.get(\"/:id/edit\",isLoggedIn,isOwner,wrapAsync(listingController.editRenderForm));\n\nmodule.exports=router;"
+  },
+  {
+    "chunk_id": "afa6265c-dbd2-4216-a405-9443301b6719",
+    "file_path": "routes/review.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 15,
+    "code_snippet": "// File: routes/review.js\nconst express=require(\"express\");\nconst router=express.Router({mergeParams:true});\nconst wrapAsync=require(\"../utils/wrapAsync.js\");\nconst ExpressError=require(\"../utils/ExpressError.js\");\nconst Listing=require(\"../models/listing.js\");\nconst { isLoggedIn,isReviewAuthor,validateReview } = require(\"../middleware.js\");\nconst reviewController=require(\"../controllers/reviews.js\");\n\n//Reviews Post route\nrouter.post(\"/\",validateReview,isLoggedIn,wrapAsync(reviewController.createReview))\n\n//Reviews Delete Route\nrouter.delete(\"/:reviewId\",isLoggedIn,isReviewAuthor,wrapAsync(reviewController.DeleteReview));\n\nmodule.exports=router;"
+  },
+  {
+    "chunk_id": "48698a3d-e0d5-4cc3-938d-76745db2c291",
+    "file_path": "routes/user.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 22,
+    "code_snippet": "// File: routes/user.js\nconst express=require(\"express\");\nconst router=express.Router();\nconst User=require(\"../models/user.js\");\nconst wrapAsync = require(\"../utils/wrapAsync\");\nconst passport = require(\"passport\");\nconst { saveRedirectUrl } = require(\"../middleware.js\");\nconst UserController=require(\"../controllers/users.js\");\n\nrouter.route(\"/signup\")\n.get(UserController.signup)\n.post(wrapAsync(UserController.signupAuthenticate));\n\nrouter.route(\"/login\")\n.get(UserController.login)\n.post(saveRedirectUrl,\n    passport.authenticate(\"local\",{failureRedirect:\"/login\",failureFlash:true}),\n    UserController.userAuthenticate\n);\n\nrouter.get(\"/logout\",UserController.logout);\n\nmodule.exports=router;"
+  },
+  {
+    "chunk_id": "1ac25cb3-3496-43dc-a418-6d2cbb51a44b",
+    "file_path": "utils/ExpressError.js",
+    "language": "JavaScript",
+    "class_name": "ExpressError",
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 7,
+    "code_snippet": "// File: utils/ExpressError.js\n// Class: ExpressError\nclass ExpressError extends Error{\n    constructor(statusCode,message){\n        super();\n        this.statusCode=statusCode;\n        this.message=message;\n    };\n};"
+  },
+  {
+    "chunk_id": "8ff58501-f9ea-42a5-988e-3a5d9620f8d8",
+    "file_path": "utils/ExpressError.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 9,
+    "code_snippet": "// File: utils/ExpressError.js\nclass ExpressError extends Error{\n    constructor(statusCode,message){\n        super();\n        this.statusCode=statusCode;\n        this.message=message;\n    };\n};\n\nmodule.exports=ExpressError;"
+  },
+  {
+    "chunk_id": "ee933190-eedb-4c82-8ed4-220adfb1917a",
+    "file_path": "utils/wrapAsync.js",
+    "language": "JavaScript",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 5,
+    "code_snippet": "// File: utils/wrapAsync.js\nmodule.exports=(fn)=>{\n    return (req,res,next)=>{\n        return fn(req,res,next).catch(err=>next(err));\n    };\n};"
+  },
+  {
+    "chunk_id": "89dd85b5-eec2-410d-ae30-4c1abe77c273",
+    "file_path": "views/includes/flash.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 13,
+    "code_snippet": "# File: views/includes/flash.ejs\n<%if(success && success.length){%>\n    <div class=\"alert alert-success alert-dismissible fade show col-6 offset-3\" role=\"alert\">\n    <%=success%>\n    <button type=\"button\" class=\"btn-close\" data-bs-dismiss=\"alert\" aria-label=\"Close\"></button>\n</div>\n<%}%>\n\n<%if(error && error.length){%>\n    <div class=\"alert alert-danger alert-dismissible fade show col-6 offset-3\" role=\"alert\">\n    <%=error%>\n    <button type=\"button\" class=\"btn-close\" data-bs-dismiss=\"alert\" aria-label=\"Close\"></button>\n</div>\n<%}%>"
+  },
+  {
+    "chunk_id": "71ccad48-9166-4d4a-a10d-6799c81d24b4",
+    "file_path": "views/includes/footer.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 10,
+    "code_snippet": "# File: views/includes/footer.ejs\n<footer>\n    <div class=\"f-info\">\n        <div class=\"f-info-socials\">\n            <i class=\"fa-brands fa-square-facebook\"></i>\n            <i class=\"fa-brands fa-square-instagram\"></i>\n            <i class=\"fa-brands fa-linkedin\"></i>\n        </div>\n        <div class=\"f-info-brand\">&copy; StayEase Private Limited</div>\n    </div>\n</footer>"
+  },
+  {
+    "chunk_id": "a4ce1fe5-889e-452a-89ff-9dd2c0408c76",
+    "file_path": "views/includes/navbar.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 47,
+    "code_snippet": "# File: views/includes/navbar.ejs\n<style>\n  .btn-search{\n    background-color: #fe424d;\n    color:#fff;\n    border-radius: 25px;\n    padding: 0 1rem 0 1rem;\n  }\n  .btn-search:hover{\n    background-color: #fe424d;\n    color: #fff;\n  }\n\n  .search-inp{\n    border-radius: 25px;\n    padding: 0.5rem 3rem 0.5 rem 3rem;\n    font-size: 1 rem;\n  }\n  \n</style>\n\n<nav class=\"navbar navbar-expand-md bg-body-light border-bottom sticky-top\">\n    <div class=\"container-fluid\">\n      <a class=\"navbar-brand\" href=\"/listings\"><i class=\"fa-regular fa-compass\"></i></a>\n      <button class=\"navbar-toggler\" type=\"button\" data-bs-toggle=\"collapse\" data-bs-target=\"#navbarNavAltMarkup\">\n        <span class=\"navbar-toggler-icon\"></span>\n      </button>\n      <div class=\"collapse navbar-collapse\" id=\"navbarNavAltMarkup\">\n        <div class=\"navbar-nav\">\n          <a class=\"nav-link\" href=\"/listings\">Explore</a>\n          \n        </div>\n        <div class=\"navbar-nav ms-auto\">\n        <form class=\"d-flex mx-auto\" role=\"search\" method=\"GET\" action=\"/listings/search\">\n          <input\n            class=\"form-control me-2 search-inp\"\n            type=\"search\"\n            name=\"country\"\n            placeholder=\"Search by country\"\n            aria-label=\"Search\"\n            required\n          />\n          <button class=\"btn btn-search\" type=\"submit\">Search</button>\n        </form>\n      </div>\n        \n\n        <div class=\"navbar-nav ms-auto\">"
+  },
+  {
+    "chunk_id": "2071fee0-faa6-4848-93ab-3f0b3f853e0b",
+    "file_path": "views/includes/navbar.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 48,
+    "end_line": 61,
+    "code_snippet": "# File: views/includes/navbar.ejs\n          <a class=\"nav-link\" href=\"/listings/new\">StayEase your home</a>\n          <% if(!currUser){%>\n          <a class=\"nav-link\" href=\"/signup\"><b>SignUp</b></a>\n          <a class=\"nav-link\" href=\"/login\"><b>Login</b></a>\n          <%}\n          if(currUser){%>\n            <a class=\"nav-link\" href=\"/logout\"><b>Logout</b></a>\n            <%}%>\n          \n        </div>\n\n      </div>\n    </div>\n  </nav>"
+  },
+  {
+    "chunk_id": "65c97dcb-5ac6-40b4-8230-6e7743072a38",
+    "file_path": "views/layouts/boilerplate.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 24,
+    "code_snippet": "# File: views/layouts/boilerplate.ejs\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>StayEase</title>\n    <link rel=\"stylesheet\" href=\"/css/style.css\">\n    <link href=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css\" rel=\"stylesheet\" integrity=\"sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH\" crossorigin=\"anonymous\">\n    <link rel=\"stylesheet\" href=\"https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css\" integrity=\"sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==\" crossorigin=\"anonymous\" referrerpolicy=\"no-referrer\" />\n    <link rel=\"stylesheet\" href=\"/css/rating.css\">\n    <link rel=\"stylesheet\" href=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.css\"/>\n    <script src=\"https://unpkg.com/leaflet@1.9.4/dist/leaflet.js\"></script>\n</head>\n<body>\n    <%- include(\"../includes/navbar.ejs\")  %>\n    <div class=\"container\">\n        <%- include(\"../includes/flash.ejs\")  %>\n        <%- body %>\n    </div>\n</body>\n<%- include(\"../includes/footer.ejs\") %>\n<script src=\"https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js\" integrity=\"sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz\" crossorigin=\"anonymous\"></script>\n<script src=\"/js/script.js\"></script>\n</html>"
+  },
+  {
+    "chunk_id": "ba597a24-1d1b-444d-a7cb-6df82bbae4ad",
+    "file_path": "views/listings/edit.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 28,
+    "code_snippet": "# File: views/listings/edit.ejs\n<%layout(\"/layouts/boilerplate\")%>\n<body>\n    <div class=\"row\">\n        <div class=\"col-8 offset-2\"><br>\n    <h3>Edit Listing</h3>\n    <form method=\"POST\" action=\"/listings/<%=listing._id%>?_method=PUT\" novalidate class=\"needs-validation\" enctype=\"multipart/form-data\">\n        <div class=\"mb-3\">\n            <label for=\"title\" class=\"form-label\">Title</label>\n            <input type=\"text\" name=\"listing[title]\" value=\"<%=listing.title%>\" class=\"form-control\" required>\n            <div class=\"valid-feedback\">Title looks good!</div>\n        </div>\n        <div class=\"mb-3\">\n            <label for=\"description\" class=\"form-label\">Description</label>\n            <textarea type=\"text\" name=\"listing[description]\" class=\"form-control\" required><%=listing.description%></textarea>\n            <div class=\"invalid-feedback\">Please enter a short description.</div>\n        </div>\n        <div class=\"mb-3\">\n            Original Listing Image<br>\n            <img src=\"<%= originalListingUrl %>\">\n        </div>\n        <div class=\"mb-3\">\n            <label for=\"image\" class=\"form-label\">Upload new image</label>\n            <input type=\"file\" name=\"listing[image][url]\" class=\"form-control\">\n        </div>\n        <div class=\"row\">\n            <div class=\"mb-3 col-md-4\">\n                <label for=\"price\" class=\"form-label\">Price</label>\n                <input type=\"number\" name=\"listing[price]\" value=\"<%=listing.price%>\" class=\"form-control\" required>"
+  },
+  {
+    "chunk_id": "5987b11b-197e-4922-a72d-340153fa764e",
+    "file_path": "views/listings/edit.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 29,
+    "end_line": 48,
+    "code_snippet": "# File: views/listings/edit.ejs\n                <div class=\"invalid-feedback\">Price is invalid</div>\n            </div>\n\n            <div class=\"mb-3 col-md-4\">\n                <label for=\"location\" class=\"form-label\">Location</label>\n                <input type=\"text\" name=\"listing[location]\" value=\"<%=listing.location%>\" class=\"form-control\" required>\n                <div class=\"valid-feedback\">Location is invalid</div>\n            </div>\n        </div>\n        <div class=\"mb-3\">\n            <label for=\"country\" class=\"form-label\">Country</label>\n            <input type=\"text\" name=\"listing[country]\" value=\"<%=listing.country%>\" class=\"form-control\" required>\n            <div class=\"valid-feedback\">Country is invalid</div>\n        </div>\n        <button class=\"mb-3 mt-3 btn btn-dark edit-btn\" >Edit</button><br><br>\n    </form>\n</div>\n</div>\n</body>\n"
+  },
+  {
+    "chunk_id": "d72576e7-c119-4881-a414-d94388b3adac",
+    "file_path": "views/listings/error.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 7,
+    "code_snippet": "# File: views/listings/error.ejs\n<% layout(\"/layouts/boilerplate\")%>\n\n<div class=\"row\">\n    <div class=\"alert alert-danger col-6 offset-3 mt-3\" role=\"alert\">\n        <p><%= message%></p>\n      </div>\n</div>"
+  },
+  {
+    "chunk_id": "463777db-b122-4d10-a3cf-e4d85f7112e7",
+    "file_path": "views/listings/index.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 26,
+    "code_snippet": "# File: views/listings/index.ejs\n<% layout(\"/layouts/boilerplate\")%>\n<body>\n    <div class=\"row row-cols-lg-3 row-cols-md-2 row-cols-sm-1 mt-4\">\n        \n        <% for(let listings of allListings) {%>\n            <a href=\"/listings/<%=listings._id%>\" class=\"listing-link\">\n                <div class=\"card col listing-card\">\n                    <img src=\"<%=listings.image.url%>\" \n                    class=\"card-img-top\"\n                    alt=\"Listing_image\"\n                    style=\"height: 20rem;\">\n                    <div class=\"card-img-overlay\"></div>\n                    <div class=\"card-body\">\n                      <p class=\"card-text\">\n                        <b><%=listings.title%></b><br>\n                        &#8377;<%= listings.price ? listings.price.toLocaleString(\"en-IN\") : \"N/A\" %> / night\n\n                    </p>\n                    </div>\n                  </div>\n                  <%}%>\n            </a>\n    </div>\n</body>\n\n"
+  },
+  {
+    "chunk_id": "736d5acd-11a1-4387-9f65-9107e0dd54ab",
+    "file_path": "views/listings/new.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 27,
+    "code_snippet": "# File: views/listings/new.ejs\n<%layout(\"/layouts/boilerplate\")%>\n<body>\n    <div class=\"row\">\n        <div class=\"col-8 offset-2\"><br>\n            <h3>Add a New Listing</h3>\n    <form method=\"POST\" action=\"/listings\" novalidate class=\"needs-validation\" enctype=\"multipart/form-data\">\n        <div class=\"mb-3\">\n            <label for=\"title\" class=\"form-label\">Title</label>\n            <input type=\"text\" name=\"listing[title]\" placeholder=\"Add a catchy title\" class=\"form-control\" required>\n            <div class=\"valid-feedback\">Title looks good!</div>\n        </div>\n        <div class=\"mb-3\">\n            <label for=\"description\" class=\"form-label\">Description</label>\n            <textarea type=\"text\" name=\"listing[description]\" class=\"form-control\" required></textarea>\n            <div class=\"invalid-feedback\">Please enter a short description.</div>\n        </div>\n        <div class=\"mb-3\">\n            <label for=\"image\" class=\"form-label\">Upload Image</label>\n            <input type=\"file\" name=\"listing[image][url]\" class=\"form-control\" required>\n        </div>\n        <div class=\"row\">\n            <div class=\"mb-3 col-md-4\">\n                <label for=\"price\" class=\"form-label\">Price</label>\n                <input type=\"number\" name=\"listing[price]\" placeholder=\"1200\" class=\"form-control\" required>\n                <div class=\"invalid-feedback\">Price is invalid</div>\n            </div>\n            <div class=\"mb-3 col-md-8\">"
+  },
+  {
+    "chunk_id": "db1eaff0-13b3-422b-98ad-2fd953ffa9cd",
+    "file_path": "views/listings/new.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 28,
+    "end_line": 43,
+    "code_snippet": "# File: views/listings/new.ejs\n                <label for=\"location\" class=\"form-label\">Location</label>\n                <input type=\"text\" name=\"listing[location]\" placeholder=\"Jaipur\" class=\"form-control\" required>\n                <div class=\"invalid-feedback\">Location is invalid</div>\n            </div>\n        </div>\n        <div class=\"mb-3\">\n            <label for=\"country\" class=\"form-label\">Country</label>\n            <input type=\"text\" name=\"listing[country]\" placeholder=\"India\" class=\"form-control\" required>\n            <div class=\"invalid-feedback\">Country name is invalid</div>\n        </div><br>\n        <button class=\"mb-3 mt-3 btn btn-dark add-btn\" >Add</button><br><br>\n    </form>\n    \n</div>\n</div>\n</body>"
+  },
+  {
+    "chunk_id": "9f760c41-34f8-46a0-9c08-00e91d0d3dcc",
+    "file_path": "views/listings/show.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 36,
+    "code_snippet": "# File: views/listings/show.ejs\n<%layout(\"/layouts/boilerplate\")%>\n<div class=\"card col-md-6 col-sm-10 mx-auto listing-card\"><br>\n    <h3><%=listing.title%></h3>\n    <img src=\"<%=listing.image.url%>\" class=\"card-img-top show-img\" alt=\"listing_image\">\n    <div class=\"card-body\">\n        <p class=\"card-text\">\n           <p>This listing is owned by <i><%=listing.owner.username%></i></p>\n            <%=listing.title%><br>\n            <%=listing.description%><br>\n            &#8377;<%=listing.price.toLocaleString(\"en-IN\")%><br>\n            <%=listing.location%><br>\n            <%=listing.country%><br>\n        </p>\n    </div>\n</div>\n\n<%if(currUser && currUser._id.equals(listing.owner._id)){%>\n<div class=\"container\">\n    <div class=\"row\">\n        <div class=\"col-md-6 col-sm-10 mx-auto d-flex justify-content-start mt-2\">\n            <form method=\"GET\" action=\"/listings/<%=listing._id%>/edit\">\n                <button class=\"btn btn-dark edit-btn me-2\">Edit</button>\n            </form>\n            <form method=\"POST\" action=\"/listings/<%=listing._id%>?_method=DELETE\">\n                <button class=\"btn btn-dark\">Delete</button>\n            </form>\n        </div>\n    </div>\n</div>\n<%}%>\n<hr>\n    <div class=\"col-md-6 col-sm-10 mx-auto mb-3\">\n    <%if(currUser){%>\n    <h4>Leave a Review</h4>\n    <form action=\"/listings/<%=listing._id%>/reviews\" method=\"POST\" novalidate class=\"needs-validation\">\n        <div class=\"mb-3 mt-3\">"
+  },
+  {
+    "chunk_id": "dcffacab-d828-463c-924c-3593ea8f2377",
+    "file_path": "views/listings/show.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 37,
+    "end_line": 59,
+    "code_snippet": "# File: views/listings/show.ejs\n            <label for=\"rating\" class=\"form-label\"><b>Rating</b></label>\n        <fieldset class=\"starability-slot\">\n            <input type=\"radio\" id=\"no-rate\" class=\"input-no-rate\" name=\"review[rating]\" value=\"1\" checked aria-label=\"No rating.\" />\n            <input type=\"radio\" id=\"first-rate1\" name=\"review[rating]\" value=\"1\" />\n            <label for=\"first-rate1\" title=\"Terrible\">1 star</label>\n            <input type=\"radio\" id=\"first-rate2\" name=\"review[rating]\" value=\"2\" />\n            <label for=\"first-rate2\" title=\"Not good\">2 stars</label>\n            <input type=\"radio\" id=\"first-rate3\" name=\"review[rating]\" value=\"3\" />\n            <label for=\"first-rate3\" title=\"Average\">3 stars</label>\n            <input type=\"radio\" id=\"first-rate4\" name=\"review[rating]\" value=\"4\" />\n            <label for=\"first-rate4\" title=\"Very good\">4 stars</label>\n            <input type=\"radio\" id=\"first-rate5\" name=\"review[rating]\" value=\"5\" />\n            <label for=\"first-rate5\" title=\"Amazing\">5 stars</label>\n          </fieldset>\n        </div>\n        <div class=\"mb-3 mt-3\">\n            <label for=\"comment\" class=\"form-label\">Comments</label>\n            <textarea name=\"review[comment]\" id=\"comment\" rows=\"5\" cols=\"30\" class=\"form-control\" required></textarea>\n            <div class=\"invalid-feedback\">Please add some comments for reviews</div>\n        </div>\n        <button class=\"btn btn-outline-dark\">Submit</button>\n        <%}%>\n    </form><br>"
+  },
+  {
+    "chunk_id": "ec9e6dcb-7aaa-4c76-8431-21a2db4da3e9",
+    "file_path": "views/listings/show.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 60,
+    "end_line": 99,
+    "code_snippet": "# File: views/listings/show.ejs\n    <%if(listing.reviews.length>0){%>\n     <br>   \n    <h4>All Reviews</h4><br>\n    <div class=\"row\">\n    <% for(review of listing.reviews){%>\n            <div class=\"card col-md-5 col-sm-10 ms-md-3 mb-3 mx-auto\">\n\n            <div class=\"card-body\">\n                <h5 class=\"card-title\">@<%=review.author.username%></h5>\n                <p class=\"starability-result card-text\" data-rating=\"<%=review.rating%>\"> </p>\n                <p class=\"card-text\"><%=review.comment%></p>\n            </div>\n            <% if (\n                typeof currUser !== \"undefined\" &&\n                currUser &&\n                currUser._id &&\n                review.author &&\n                review.author._id &&\n                String(currUser._id) === String(review.author._id)\n            ) { %>\n                <form class=\"mt-3 mb-3\" method=\"POST\" action=\"/listings/<%= listing._id %>/reviews/<%= review._id %>?_method=DELETE\">\n                    <button class=\"btn btn-sm btn-dark\">Delete</button>\n                </form>\n            <% } %>\n\n        </div>\n    <%}%>\n</div>\n<%}%>\n</div>\n\n\n<div class=\"col-md-6 col-sm-10 mx-auto mt-2 mb-4\">\n    <h3>Where you\u2019ll be</h3><br>\n    <div id=\"map\" class=\"responsive-map\"></div>\n</div>\n<script>\n    const cityLocation = \"<%= listing.location %>\";\n  </script>\n<script src=\"/js/map.js\"></script>"
+  },
+  {
+    "chunk_id": "16571e7f-e239-4cd1-8792-57ac4e291186",
+    "file_path": "views/user/login.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 17,
+    "code_snippet": "# File: views/user/login.ejs\n<%layout(\"/layouts/boilerplate\")%>\n<div class=\"row\">\n    <div class=\"col-6 offset-3\"><br>\n        <h1 class=\"col-6 offset-3\">Login</h1>\n        <form method=\"POST\" action=\"/login\" novalidate class=\"needs-validation\">\n    <div class=\"mb-3\">\n        <label for=\"username\" class=\"form-label\">Username</label>\n        <input type=\"text\" name=\"username\" id=\"username\" class=\"form-control\" required>\n    </div>\n    <div class=\"mb-3\">\n        <label for=\"password\" class=\"form-label\">Password</label>\n        <input type=\"password\" name=\"password\" id=\"password\" class=\"form-control\" required>\n    </div>\n    <button class=\"btn btn-success\">Login</button>\n    </form>\n</div>\n</div>"
+  },
+  {
+    "chunk_id": "edb56810-62f6-4c96-959b-34cfd3b245a5",
+    "file_path": "views/user/signup.ejs",
+    "language": "Other",
+    "class_name": null,
+    "function_name": null,
+    "start_line": 1,
+    "end_line": 23,
+    "code_snippet": "# File: views/user/signup.ejs\n<%layout(\"/layouts/boilerplate\")%>\n<div class=\"row\">\n    <div class=\"col-6 offset-3\"><br>\n        <h1 class=\"col-7 offset-2\">SignUp on StayEase</h1>\n        <form method=\"POST\" action=\"/signup\" novalidate class=\"needs-validation\">\n    <div class=\"mb-3\">\n        <label for=\"username\" class=\"form-label\">Username</label>\n        <input type=\"text\" name=\"username\" id=\"username\" class=\"form-control\" required>\n        <div class=\"valid-feedback\">Looks good!</div>\n    </div>\n    <div class=\"mb-3\">\n        <label for=\"email\" class=\"form-label\">Email</label>\n        <input type=\"email\" name=\"email\" id=\"email\" class=\"form-control\" required>\n        <div class=\"invalid-feedback\">Please enter valid email</div>\n    </div>\n    <div class=\"mb-3\">\n        <label for=\"password\" class=\"form-label\">Password</label>\n        <input type=\"password\" name=\"password\" id=\"password\" class=\"form-control\" required>\n    </div>\n    <button class=\"btn btn-success\">SignUp</button>\n    </form>\n</div>\n</div>"
+  }
+]
